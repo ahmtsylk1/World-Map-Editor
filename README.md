@@ -4,6 +4,22 @@ A browser-based 3D open-world terrain & RPG map editor powered by **Three.js**, 
 
 Default UI language is **English** with live instant switching to **Turkish** (`EN / TR`).
 
+![World Map Editor — First-Person Walk Test Mode](docs/screenshots/04-walk-mode.png)
+
+---
+
+## Screenshots
+
+| Studio UI & Terrain Sculpting | Dynamic Atmosphere & Sunset |
+| :---: | :---: |
+| ![Studio UI & Terrain Sculpting](docs/screenshots/01-studio-sculpt.png) | ![Dynamic Atmosphere & Sunset](docs/screenshots/02-sunset-atmosphere.png) |
+| *Single-row studio header, vertical tool rail, 10 sculpt brushes, erosion & stamps* | *Dynamic day/night cycle, volumetric-style clouds, fog & quality presets* |
+
+| Smart Continent, Regions & A* Roads | First-Person Walk Test Mode |
+| :---: | :---: |
+| ![Smart Continent & Regions](docs/screenshots/03-continent-regions.png) | ![First-Person Walk Test Mode](docs/screenshots/04-walk-mode.png) |
+| *Temperature × Moisture biomes, rivers, auto-villages, A\* roads & glowing region borders* | *1.8m eye height, swaying grass, trees, slope physics & procedural Web Audio* |
+
 ---
 
 ## Features
