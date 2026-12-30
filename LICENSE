@@ -1,0 +1,60 @@
+World Map Editor (Adem Engine) — Dual Licensing & Attribution Terms
+Copyright (c) 2026 ahmtsylk1 (https://github.com/ahmtsylk1/World-Map-Editor)
+
+==============================================================================
+1. SOURCE CODE — MIT LICENSE
+==============================================================================
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+2. INCLUDED ASSETS & CREATED WORKS — CC BY 4.0 ATTRIBUTION CONDITION
+==============================================================================
+
+All bundled textures, visual assets under `assets/`, and procedural prop
+definitions are licensed under the Creative Commons Attribution 4.0
+International License (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+You are free to use, copy, modify, distribute, and monetize (both commercial
+and non-commercial) any maps, heightmaps, exported scenes (.glb / .obj / RAW /
+PNG / .wmap), screenshots, or games created with this Software and its bundled
+assets, PROVIDED THAT you give appropriate, clearly visible credit to the
+author:
+
+    Created with World Map Editor (Adem Engine) by ahmtsylk1
+    https://github.com/ahmtsylk1/World-Map-Editor
+
+See the `NOTICE` file for copy-paste attribution examples (English & Turkish)
+and third-party dependency notices.
+
+If you wish to publish a work using bundled assets WITHOUT attribution, you
+must obtain separate written permission from the author.
+
+==============================================================================
+3. TÜRKÇE ÖZET (BİLGİLENDİRME AMAÇLIDIR)
+==============================================================================
+
+- Kaynak kodlar MIT Lisansı ile açık kaynak olarak paylaşılmıştır; telif ve
+  lisans bildirimi korunduğu sürece ticari veya ticari olmayan projelerde
+  kullanılabilir ve değiştirilebilir.
+- Dahili varlıklar (`assets/`) ve bu editörle üretilip yayınlanan harita,
+  oyun, dışa aktarım ve görseller için CC BY 4.0 atıf şartı geçerlidir:
+  oluşturduğunuz üründe yazar adını ve depo bağlantısını görünür biçimde
+  belirttiğiniz sürece ücretsiz ve ticari kullanım iznine sahipsiniz.

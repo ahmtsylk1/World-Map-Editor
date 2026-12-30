@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Worldmap Editor — Adem Engine</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- 3D Floating Labels -->
+  <div id="region-labels"></div>
+  <div id="poi-labels"></div>
+
+  <!-- Loading Splash -->
+  <div id="yuk">
+    <div class="yuk-logo">
+      <span class="logo-mark">◆</span>
+      <b>WORLDMAP EDITOR</b>
+    </div>
+    <span id="yuk-txt" data-i18n="load.init">Initializing Adem engine…</span>
+    <div class="yuk-track"><div id="yuk-bar"></div></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast"></div>
+
+  <!-- First-Person Walk Mode HUD -->
+  <div id="walk-hud" class="hidden">
+    <b data-i18n="walk.title">WALK TEST MODE</b>
+    <span id="walk-stats">Walking • 0.0 m/s</span>
+    <span class="mini" data-i18n="walk.keys">WASD: Move • Shift: Sprint • Space: Jump • Mouse: Look • Esc: Exit</span>
+    <button id="walk-exit" class="danger mini-btn" data-i18n="walk.exit">Exit</button>
+  </div>
+
+  <!-- Single-Row Studio Topbar -->
+  <header id="topbar">
+    <div class="tb-left">
+      <div class="brand">
+        <span class="logo-mark">◆</span>
+        <b data-i18n="app.brand">WORLDMAP</b>
+      </div>
+      <span id="fps">-- FPS</span>
+      <span id="tile-badge" class="badge hidden">Tile [0,0]</span>
+    </div>
+
+    <div class="tb-actions">
+      <div class="tb-group">
+        <button id="tb-undo" class="icon-btn" data-i18n-title="title.undo" title="Undo (Ctrl+Z)">↩</button>
+        <button id="tb-redo" class="icon-btn" data-i18n-title="title.redo" title="Redo (Ctrl+Y)">↪</button>
+      </div>
+      <button id="btn-walk" data-i18n-title="title.walk" title="First-Person Walk &amp; Test [F]">🚶 <span data-i18n="btn.walk">Walk</span> <kbd>F</kbd></button>
+      <button id="btn-audio" data-i18n-title="title.sound" title="Ambient &amp; Footstep Audio">🔇 <span data-i18n="btn.soundOff">Sound</span></button>
+      <button id="btn-world" data-i18n-title="title.world" title="Multi-Tile Big World">🌐 <span data-i18n="btn.world">World</span></button>
+      <button id="btn-new" data-i18n-title="title.new" title="Generate New Map">🌍 <span data-i18n="btn.new">New</span></button>
+      <button id="btn-save-modal" class="primary" data-i18n-title="title.save" title="Save / Load / Export">💾 <span data-i18n="btn.save">Save</span></button>
+      <button id="btn-lang" class="lang-pill" data-i18n-title="title.lang" title="Switch Language (EN / TR)"><span class="l-en aktif">EN</span><span class="l-tr">TR</span></button>
+      <button id="btn-help" class="icon-btn" data-i18n-title="title.help" title="Shortcuts &amp; Help [?]">?</button>
+    </div>
+  </header>
+
+  <!-- Left Vertical Studio Tool Rail -->
+  <nav id="toolrail" aria-label="Editor Modes">
+    <button data-mode="orbit" class="aktif" data-i18n-title="title.orbit" title="Free Camera Orbit [V]">
+      <span class="ri">🧭</span><span class="rl" data-i18n="mode.orbit">Orbit</span><kbd>V</kbd>
+    </button>
+    <button data-mode="sculpt" data-i18n-title="title.sculpt" title="Terrain Sculpt Brushes [B]">
+      <span class="ri">⛏</span><span class="rl" data-i18n="mode.sculpt">Sculpt</span><kbd>B</kbd>
+    </button>
+    <button data-mode="biome" data-i18n-title="title.biome" title="Climate &amp; Biome Painter [G]">
+      <span class="ri">🎨</span><span class="rl" data-i18n="mode.biome">Biome</span><kbd>G</kbd>
+    </button>
+    <button data-mode="surface" data-i18n-title="title.surface" title="Roads &amp; Surface Painter [Y]">
+      <span class="ri">🛤</span><span class="rl" data-i18n="mode.surface">Surface</span><kbd>Y</kbd>
+    </button>
+    <button data-mode="spline" data-i18n-title="title.spline" title="Road / River / Wall Splines [P]">
+      <span class="ri">➰</span><span class="rl" data-i18n="mode.spline">Spline</span><kbd>P</kbd>
+    </button>
+    <button data-mode="region" data-i18n-title="title.region" title="Region Painter &amp; Metadata [R]">
+      <span class="ri">🗺</span><span class="rl" data-i18n="mode.region">Region</span><kbd>R</kbd>
+    </button>
+    <button data-mode="poi" data-i18n-title="title.poi" title="RPG POIs &amp; Spawn Zones [M]">
+      <span class="ri">📍</span><span class="rl" data-i18n="mode.poi">POI</span><kbd>M</kbd>
+    </button>
+    <button data-mode="tree" data-i18n-title="title.tree" title="Tree &amp; Forest Brush [T]">
+      <span class="ri">🌲</span><span class="rl" data-i18n="mode.tree">Trees</span><kbd>T</kbd>
+    </button>
+    <button data-mode="object" data-i18n-title="title.object" title="Props, Scatter &amp; Prefabs [O]">
+      <span class="ri">🏛</span><span class="rl" data-i18n="mode.object">Objects</span><kbd>O</kbd>
+    </button>
+    <div class="rail-sep"></div>
+    <button id="btn-atmos" data-mode="atmos" data-i18n-title="title.atmos" title="Atmosphere, Quality &amp; Water [C]">
+      <span class="ri">☀</span><span class="rl" data-i18n="mode.atmos">Climate</span><kbd>C</kbd>
+    </button>
+  </nav>
+
+  <!-- Bottom-Left Telemetry Bar -->
+  <div id="readout">
+    <span id="ro-xyz">X: 0  Y: 0  Z: 0</span>
+    <span class="sep">•</span>
+    <span id="ro-biome">Biome: Meadow</span>
+    <span class="sep">•</span>
+    <span id="ro-region">Region: —</span>
+    <span class="sep">•</span>
+    <span id="ro-hint">Left drag: orbit • Right drag: pan • WASD: fly • F: walk mode</span>
+  </div>
+
+  <!-- Right Inspector Drawer -->
+  <aside id="drawer" class="hidden">
+    <div class="drawer-head">
+      <b id="drawer-title">Tool</b>
+      <div class="undo-grp">
+        <button id="btn-undo" data-i18n-title="title.undo" title="Undo (Ctrl+Z)">↩</button>
+        <button id="btn-redo" data-i18n-title="title.redo" title="Redo (Ctrl+Y)">↪</button>
+        <button id="drawer-close" data-i18n-title="title.close" title="Close">✕</button>
+      </div>
+    </div>
+
+    <!-- Shared Brush Settings -->
+    <div id="brush-common" class="panel-sec">
+      <div class="lbl"><span class="ltxt" data-i18n="brush.size">Brush Size</span> <span id="br-r-txt">36 m</span></div>
+      <input id="br-r" type="range" min="4" max="160" step="2" value="36">
+
+      <div class="lbl"><span class="ltxt" data-i18n="brush.strength">Brush Strength</span> <span id="br-s-txt">1.0×</span></div>
+      <input id="br-s" type="range" min="0.1" max="2.5" step="0.1" value="1.0">
+
+      <div class="lbl"><span class="ltxt" data-i18n="brush.falloff">Edge Falloff</span></div>
+      <div class="seg" id="falloff-seg">
+        <button data-fall="soft" class="aktif" data-i18n="brush.soft">Soft</button>
+        <button data-fall="medium" data-i18n="brush.medium">Medium</button>
+        <button data-fall="sharp" data-i18n="brush.sharp">Sharp</button>
+      </div>
+    </div>
+
+    <!-- 1. Terrain Sculpt -->
+    <div id="sec-sculpt" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="sculpt.tools">Sculpt Tool</span> <span class="mini" data-i18n="sculpt.keysHint">Keys 1–0</span></div>
+      <div class="tool-grid" id="sculpt-grid"></div>
+
+      <div id="flatten-opts" class="sub-box hidden">
+        <label class="chk"><input id="flat-lock" type="checkbox"> <span data-i18n="sculpt.flatLock">Lock target height</span></label>
+        <div class="row-num">
+          <span data-i18n="sculpt.targetY">Target Y (m):</span>
+          <input id="flat-y" type="number" step="1" value="22">
+          <button id="flat-pick" data-i18n="sculpt.waterPlus2">Water+2m</button>
+        </div>
+      </div>
+
+      <div id="terrace-opts" class="sub-box hidden">
+        <div class="lbl"><span class="ltxt" data-i18n="sculpt.terraceStep">Step Height</span> <span id="ter-txt">8 m</span></div>
+        <input id="ter-step" type="range" min="2" max="28" step="1" value="8">
+      </div>
+
+      <div id="stamp-opts" class="sub-box hidden">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="sculpt.stampShape">Stamp Shape</span></div>
+        <select id="stamp-id"></select>
+        <div class="lbl"><span class="ltxt" data-i18n="sculpt.stampRot">Rotation</span> <span id="stamp-rot-txt">0°</span></div>
+        <input id="stamp-rot" type="range" min="-180" max="180" step="5" value="0">
+        <label class="chk"><input id="stamp-inv" type="checkbox"> <span data-i18n="sculpt.stampInv">Invert (carve cavity)</span></label>
+        <div class="tip" data-i18n="sculpt.stampTip">Single left-click on terrain to apply the stamp.</div>
+      </div>
+
+      <div class="sub-box">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="sculpt.erosionTitle">Global Erosion Filter</span></div>
+        <div class="row-2">
+          <button id="btn-erode-hyd" class="success">💧 <span data-i18n="sculpt.hydraulic">Hydraulic</span></button>
+          <button id="btn-erode-thm">🪨 <span data-i18n="sculpt.thermal">Thermal</span></button>
+        </div>
+      </div>
+
+      <div class="sub-box">
+        <label class="chk"><input id="sc-underwater" type="checkbox" checked> <span data-i18n="sculpt.underwater">Pick &amp; sculpt underwater seabed</span></label>
+        <label class="chk"><input id="sc-auto-snap" type="checkbox" checked> <span data-i18n="sculpt.autoSnap">Auto-snap objects while sculpting</span></label>
+        <label class="chk"><input id="sc-slope-vis" type="checkbox"> <span data-i18n="sculpt.slopeVis">Walkability (Slope) overlay</span></label>
+        <div class="lbl"><span class="ltxt" data-i18n="sculpt.maxSlope">Max Walkable Slope</span> <span id="sc-slope-txt">38°</span></div>
+        <input id="sc-slope-deg" type="range" min="15" max="65" step="1" value="38">
+      </div>
+    </div>
+
+    <!-- 2. Biome Painter -->
+    <div id="sec-biome" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="biome.palette">Climate / Biome Palette</span></div>
+      <div class="swatch-grid" id="biome-grid"></div>
+      <div class="tip" id="biome-desc">Paint the selected biome on the terrain. Meadow clears other biomes back to grass.</div>
+    </div>
+
+    <!-- 3. Surface Painter -->
+    <div id="sec-surface" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="surf.title">Surface Brush</span></div>
+      <div class="swatch-grid" id="surface-grid"></div>
+      <div class="tip" data-i18n="surf.tip">Paint dirt roads, cobblestone, wheat/crop fields, or river pebbles.</div>
+    </div>
+
+    <!-- 4. Splines -->
+    <div id="sec-spline" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="spline.type">Spline Type</span></div>
+      <select id="sp-type">
+        <option value="road" data-i18n="spline.road">Dirt Road</option>
+        <option value="cobble" data-i18n="spline.cobble">Cobblestone Road</option>
+        <option value="river" data-i18n="spline.river">Sloped River (Flowing)</option>
+        <option value="wall" data-i18n="spline.wall">Wall / Prop Chain</option>
+      </select>
+      <div class="lbl"><span class="ltxt" data-i18n="spline.width">Width</span> <span id="sp-w-txt">9 m</span></div>
+      <input id="sp-width" type="range" min="3" max="32" step="1" value="9">
+      <div id="sp-river-opts" class="sub-box hidden">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="spline.depth">River Depth</span> <span id="sp-d-txt">2.6 m</span></div>
+        <input id="sp-depth" type="range" min="0.8" max="8" step="0.2" value="2.6">
+      </div>
+      <div id="sp-wall-opts" class="sub-box hidden">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="spline.wallObj">Prop to Array</span></div>
+        <select id="sp-wall-type"></select>
+        <div class="lbl"><span class="ltxt" data-i18n="spline.spacing">Spacing</span> <span id="sp-sp-txt">16 m</span></div>
+        <input id="sp-spacing" type="range" min="4" max="36" step="1" value="16">
+      </div>
+      <div class="chk-row">
+        <label class="chk"><input id="sp-closed" type="checkbox"> <span data-i18n="spline.closed">Closed loop</span></label>
+        <label class="chk"><input id="sp-clear-trees" type="checkbox" checked> <span data-i18n="spline.clearTrees">Clear trees</span></label>
+      </div>
+      <div class="tip" data-i18n="spline.tip">Click map to add nodes; drag nodes to move. Click ✎ on saved splines to edit.</div>
+      <div class="row-2">
+        <button id="sp-insert" data-i18n="spline.insert">+ Mid Point</button>
+        <button id="sp-del-pt" class="danger" data-i18n="spline.delPt">✕ Del Point</button>
+      </div>
+      <div class="row-3">
+        <button id="sp-pop" data-i18n="spline.pop">↶ Undo Pt</button>
+        <button id="sp-clear" data-i18n="common.clear">Clear</button>
+        <button id="sp-apply" class="success">✓ <span data-i18n="common.apply">Apply</span></button>
+      </div>
+      <div class="lbl"><span class="ltxt" data-i18n="spline.saved">Saved Splines</span></div>
+      <div id="spline-list"></div>
+    </div>
+
+    <!-- 5. Region Manager -->
+    <div id="sec-region" class="panel-sec tool-sec hidden">
+      <div class="row-between">
+        <span class="lbl" style="margin:0"><span class="ltxt" data-i18n="region.view">Region Overlay</span></span>
+        <button id="reg-add" class="mini-btn success" data-i18n="region.add">+ New Region</button>
+      </div>
+      <div class="lbl"><span class="ltxt" data-i18n="region.opacity">Fill Opacity</span> <span id="reg-ov-txt">38%</span></div>
+      <input id="reg-ov" type="range" min="0" max="0.72" step="0.02" value="0.38">
+      <div class="chk-row">
+        <label class="chk"><input id="reg-borders" type="checkbox" checked> <span data-i18n="region.borders">Border lines</span></label>
+        <label class="chk"><input id="reg-labels" type="checkbox" checked> <span data-i18n="region.labels">3D labels</span></label>
+      </div>
+      <label class="chk"><input id="reg-keep-vis" type="checkbox"> <span data-i18n="region.keepVis">Keep borders in other modes</span></label>
+      <label class="chk"><input id="reg-paint-biome" type="checkbox" checked> <span data-i18n="region.paintBiome">Apply region climate while painting</span></label>
+      <div class="tip" data-i18n="region.tip">Use “Eraser (Unassigned)” to clear region paint.</div>
+      <div id="region-list"></div>
+      <div id="region-editor" class="sub-box"></div>
+    </div>
+
+    <!-- 6. POIs & Spawns -->
+    <div id="sec-poi" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="poi.newType">New POI Type</span></div>
+      <select id="poi-type"></select>
+      <div class="chk-row">
+        <label class="chk"><input id="poi-show-markers" type="checkbox" checked> <span data-i18n="poi.markers">3D markers</span></label>
+        <label class="chk"><input id="poi-show-labels" type="checkbox" checked> <span data-i18n="poi.labels">Labels</span></label>
+      </div>
+      <div class="tip" data-i18n="poi.tip">Left-click on the map to place a new POI / Spawn marker.</div>
+      <div class="lbl"><span class="ltxt" data-i18n="poi.list">POI List</span></div>
+      <div id="poi-list"></div>
+      <div id="poi-editor" class="sub-box"></div>
+    </div>
+
+    <!-- 7. Tree & Forest Brush -->
+    <div id="sec-tree" class="panel-sec tool-sec hidden">
+      <div class="row-between">
+        <span class="lbl" style="margin:0"><span class="ltxt" data-i18n="tree.title">Tree Brush</span></span>
+        <span class="mini" id="tree-count">0 trees</span>
+      </div>
+      <div class="seg">
+        <button id="tree-mode-paint" class="aktif">🌲 <span data-i18n="tree.paint">Plant</span></button>
+        <button id="tree-mode-erase">✕ <span data-i18n="tree.erase">Erase</span></button>
+      </div>
+      <div class="lbl"><span class="ltxt" data-i18n="tree.species">Species</span></div>
+      <select id="tree-sp"></select>
+      <div class="lbl"><span class="ltxt" data-i18n="tree.density">Density</span> <span id="tree-den-txt">0.75</span></div>
+      <input id="tree-den" type="range" min="0.1" max="1.6" step="0.05" value="0.75">
+      <div class="lbl"><span class="ltxt" data-i18n="tree.spacing">Min Spacing</span> <span id="tree-gap-txt">6 m</span></div>
+      <input id="tree-gap" type="range" min="2" max="20" step="0.5" value="6">
+      <div class="lbl"><span class="ltxt" data-i18n="tree.scale">Scale Range</span> <span id="tree-sc-txt">0.75–1.32×</span></div>
+      <div class="row-2">
+        <input id="tree-sc-min" type="number" step="0.05" min="0.3" max="2.5" value="0.75">
+        <input id="tree-sc-max" type="number" step="0.05" min="0.3" max="3.0" value="1.32">
+      </div>
+      <div class="row-2">
+        <button id="tree-autoforest" class="success">✨ <span data-i18n="tree.auto">Auto-Forest</span></button>
+        <button id="tree-clear" class="danger" data-i18n="tree.clear">Clear All</button>
+      </div>
+    </div>
+
+    <!-- 8. Objects, Scatter, Prefab & Outliner -->
+    <div id="sec-object" class="panel-sec tool-sec hidden">
+      <div class="seg" id="obj-submode-seg">
+        <button data-osub="select" class="aktif" data-i18n="obj.sub.select">Select</button>
+        <button data-osub="place" data-i18n="obj.sub.place">Place</button>
+        <button data-osub="scatter" data-i18n="obj.sub.scatter">Scatter</button>
+        <button data-osub="prefab" data-i18n="obj.sub.prefab">Prefab</button>
+      </div>
+
+      <div id="obj-catalog-box" class="sub-box">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="obj.catalog">Object Catalog</span></div>
+        <select id="obj-type"></select>
+        <div class="row-2">
+          <button id="obj-add-center" class="success" data-i18n="obj.addCenter">+ Add Center</button>
+          <label class="mini-btn file-btn" style="justify-content:center">📁 <span data-i18n="obj.uploadGlb">Load .glb</span><input id="obj-glb-upload" type="file" accept=".glb,.gltf" hidden></label>
+        </div>
+      </div>
+
+      <div id="obj-scatter-box" class="sub-box hidden">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="obj.scatterTitle">Scatter Settings</span></div>
+        <div class="lbl"><span class="ltxt" data-i18n="tree.density">Density</span> <span id="os-den-txt">0.65</span></div>
+        <input id="os-den" type="range" min="0.1" max="1.6" step="0.05" value="0.65">
+        <div class="lbl"><span class="ltxt" data-i18n="tree.spacing">Min Spacing</span> <span id="os-gap-txt">8 m</span></div>
+        <input id="os-gap" type="range" min="2" max="30" step="1" value="8">
+        <label class="chk"><input id="os-align" type="checkbox" checked> <span data-i18n="obj.alignNormal">Align to terrain slope</span></label>
+        <div class="tip" data-i18n="obj.scatterTip">Drag left-click on the map to scatter the selected object naturally.</div>
+      </div>
+
+      <div id="obj-prefab-box" class="sub-box hidden">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="obj.prefabTitle">Prefab Preset</span></div>
+        <select id="obj-prefab-sel"></select>
+        <div class="tip" data-i18n="obj.prefabTip">Single left-click on the map to place the full set.</div>
+      </div>
+
+      <div class="sub-box">
+        <div class="row-2">
+          <div class="num-f"><label data-i18n="obj.gridSnap">Grid Snap</label>
+            <select id="obj-grid-snap">
+              <option value="0" data-i18n="obj.off">Off</option>
+              <option value="1">1 m</option>
+              <option value="2">2 m</option>
+              <option value="5">5 m</option>
+            </select>
+          </div>
+          <div class="num-f"><label data-i18n="obj.angleSnap">Angle Snap</label>
+            <select id="obj-ang-snap">
+              <option value="0" data-i18n="obj.off">Off</option>
+              <option value="15">15°</option>
+              <option value="45">45°</option>
+            </select>
+          </div>
+        </div>
+        <div class="seg" id="obj-giz-seg">
+          <button data-ogiz="translate" class="aktif" data-i18n="obj.gizmo.translate">Move</button>
+          <button data-ogiz="rotate" data-i18n="obj.gizmo.rotate">Rotate</button>
+          <button data-ogiz="scale" data-i18n="obj.gizmo.scale">Scale</button>
+        </div>
+        <div class="row-3">
+          <div class="num-f"><label>X</label><input id="obj-px" type="number" step="1"></div>
+          <div class="num-f"><label>Y</label><input id="obj-py" type="number" step="0.25"></div>
+          <div class="num-f"><label>Z</label><input id="obj-pz" type="number" step="1"></div>
+        </div>
+        <div class="row-2">
+          <button id="obj-snap" data-i18n="obj.snapGround">Snap to Ground</button>
+          <button id="obj-align-n" data-i18n="obj.alignBtn">Align Slope</button>
+        </div>
+        <label class="chk"><input id="obj-ground-snap" type="checkbox" checked> <span data-i18n="obj.followTerrain">Follow terrain when sculpting</span></label>
+        <div class="lbl"><span class="ltxt" data-i18n="obj.rotY">Rotate Y</span> <span id="obj-ry-txt">0°</span></div>
+        <input id="obj-ry" type="range" min="-180" max="180" step="1" value="0">
+        <div class="lbl"><span class="ltxt" data-i18n="obj.scaleAll">Uniform Scale</span> <span id="obj-su-txt">1.00×</span></div>
+        <input id="obj-su" type="range" min="0.2" max="4.0" step="0.05" value="1">
+        <div class="row-3">
+          <button id="obj-focus" data-i18n="common.focus">Focus</button>
+          <button id="obj-dup" data-i18n="obj.dup">Duplicate</button>
+          <button id="obj-del" class="danger" data-i18n="common.delete">Delete</button>
+        </div>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="obj.outliner">Scene Outliner</span> <span id="obj-count">0 items</span></div>
+      <div class="row-2">
+        <input id="obj-search" type="text" data-i18n-placeholder="obj.searchPh" placeholder="Search…">
+        <select id="obj-cat-filter">
+          <option value="all" data-i18n="obj.catAll">All</option>
+          <option value="Yapılar" data-i18n="cat.Yapılar">Structures</option>
+          <option value="Kamp &amp; Yerleşim" data-i18n="cat.Kamp &amp; Yerleşim">Camp &amp; Settlement</option>
+          <option value="Doğa &amp; Dekor" data-i18n="cat.Doğa &amp; Dekor">Nature &amp; Decor</option>
+          <option value="Deniz" data-i18n="cat.Deniz">Maritime</option>
+          <option value="Özel Modeller (.glb)" data-i18n="cat.Özel Modeller (.glb)">Custom (.glb)</option>
+        </select>
+      </div>
+      <div id="obj-outliner"></div>
+    </div>
+
+    <!-- 9. Atmosphere, Quality & Water -->
+    <div id="sec-atmos" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="at.quality">Graphics Quality</span></div>
+      <div class="seg" id="quality-seg">
+        <button data-q="low" data-i18n="at.qLow">Low</button>
+        <button data-q="med" class="aktif" data-i18n="at.qMed">Med</button>
+        <button data-q="high" data-i18n="at.qHigh">High</button>
+        <button data-q="ultra" data-i18n="at.qUltra">Ultra</button>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="at.time">Time of Day</span> <span id="at-hour-txt">15:12</span></div>
+      <input id="at-hour" type="range" min="0" max="24" step="0.1" value="15.2">
+      <div class="seg">
+        <button data-saat="6.5" data-i18n="at.dawn">Dawn</button>
+        <button data-saat="12.5" data-i18n="at.noon">Noon</button>
+        <button data-saat="18.5" data-i18n="at.dusk">Dusk</button>
+        <button data-saat="23.2" data-i18n="at.night">Night</button>
+      </div>
+      <label class="chk"><input id="at-cycle" type="checkbox"> <span data-i18n="at.cycle">Play day/night cycle</span></label>
+
+      <div class="lbl"><span class="ltxt" data-i18n="at.season">Season</span></div>
+      <div class="seg" id="season-seg">
+        <button data-mev="0" data-i18n="at.spring">Spring</button>
+        <button data-mev="1" class="aktif" data-i18n="at.summer">Summer</button>
+        <button data-mev="2" data-i18n="at.autumn">Autumn</button>
+        <button data-mev="3" data-i18n="at.winter">Winter</button>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="at.weather">Weather</span></div>
+      <div class="seg" id="weather-seg">
+        <button data-w="0" class="aktif" data-i18n="at.clear">Clear</button>
+        <button data-w="1" data-i18n="at.cloudy">Cloudy</button>
+        <button data-w="2" data-i18n="at.rain">Precip.</button>
+      </div>
+
+      <label class="chk"><input id="at-auto-zone" type="checkbox"> <span data-i18n="at.autoZone">Preview climate of active region</span></label>
+
+      <div class="lbl"><span class="ltxt" data-i18n="at.fog">Fog Density</span> <span id="at-fog-txt">1.0×</span></div>
+      <input id="at-fog" type="range" min="0" max="3.0" step="0.05" value="1.0">
+      <div class="lbl"><span class="ltxt" data-i18n="at.wind">Wind Speed</span> <span id="at-wind-txt">1.0×</span></div>
+      <input id="at-wind" type="range" min="0" max="3.0" step="0.1" value="1.0">
+      <div class="lbl"><span class="ltxt" data-i18n="at.cloud">Cloud Cover</span> <span id="at-cloud-txt">Auto</span></div>
+      <input id="at-cloud" type="range" min="-0.05" max="1" step="0.05" value="-0.05">
+      <div class="lbl"><span class="ltxt" data-i18n="at.snow">Snow Intensity</span> <span id="at-snow-txt">Auto</span></div>
+      <input id="at-snow" type="range" min="-0.05" max="1" step="0.05" value="-0.05">
+      <div class="lbl"><span class="ltxt" data-i18n="at.wet">Surface Wetness</span> <span id="at-wet-txt">Auto</span></div>
+      <input id="at-wet" type="range" min="-0.05" max="1" step="0.05" value="-0.05">
+      <div class="lbl"><span class="ltxt" data-i18n="at.exposure">Exposure</span> <span id="at-exp-txt">1.00×</span></div>
+      <input id="at-exp" type="range" min="0.5" max="1.8" step="0.02" value="1.0">
+      <div class="lbl"><span class="ltxt" data-i18n="at.bloom">Bloom</span> <span id="at-bloom-txt">1.00×</span></div>
+      <input id="at-bloom" type="range" min="0" max="2.5" step="0.05" value="1.0">
+
+      <div class="sub-box">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="at.waterY">Water Level</span> <span id="at-wy-txt">10.0 m</span></div>
+        <input id="at-wy" type="range" min="-6" max="55" step="0.5" value="10">
+        <div class="lbl"><span class="ltxt" data-i18n="at.waterStyle">Water Style</span></div>
+        <select id="at-wstyle"></select>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Collapsible Bottom-Right Live Minimap -->
+  <div id="minimap-wrap">
+    <div class="mm-tabs">
+      <button data-mm="biome" class="aktif" data-i18n="mm.biome">Biome</button>
+      <button data-mm="region" data-i18n="mm.region">Region</button>
+      <button data-mm="height" data-i18n="mm.height">Elev</button>
+      <button data-mm="walk" data-i18n="mm.walk" data-i18n-title="mm.walkTitle" title="Walkability overlay">Slope</button>
+      <button id="mm-parchment" data-i18n-title="mm.parchmentTitle" title="Export Fantasy Parchment Map (2048px PNG)">📜</button>
+      <button id="mm-png" data-i18n-title="mm.pngTitle" title="Export 1024px PNG">📷</button>
+      <button id="mm-toggle" data-i18n-title="mm.toggleTitle" title="Collapse / Expand Minimap">▾</button>
+    </div>
+    <canvas id="minimap" width="210" height="210"></canvas>
+  </div>
+
+  <!-- New Map Modal -->
+  <div id="modal-new" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><b data-i18n="new.title">Generate New World</b><button data-close="modal-new">✕</button></div>
+      <div class="preset-list" id="preset-list"></div>
+      <div class="row-2">
+        <div class="num-f"><label data-i18n="new.seed">Seed</label><input id="new-seed" type="number" value="1071"></div>
+        <div class="num-f"><label data-i18n="new.waterY">Water Level (m)</label><input id="new-wy" type="number" step="0.5" value="10"></div>
+      </div>
+      <div class="sub-box">
+        <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="new.mountain">Mountain Scale</span> <span id="nw-m-txt">1.0×</span></div>
+        <input id="nw-mountain" type="range" min="0.4" max="2.0" step="0.1" value="1.0">
+        <div class="lbl"><span class="ltxt" data-i18n="new.temp">Temperature Bias</span> <span id="nw-t-txt">0.0</span></div>
+        <input id="nw-temp" type="range" min="-1" max="1" step="0.1" value="0">
+        <div class="lbl"><span class="ltxt" data-i18n="new.moist">Moisture Bias</span> <span id="nw-h-txt">0.0</span></div>
+        <input id="nw-moist" type="range" min="-1" max="1" step="0.1" value="0">
+        <div class="row-2">
+          <div class="num-f"><label data-i18n="new.rivers">Auto Rivers (0–6)</label><input id="nw-rivers" type="number" min="0" max="6" value="3"></div>
+          <div class="num-f"><label data-i18n="new.towns">Villages &amp; A* Roads (0–5)</label><input id="nw-towns" type="number" min="0" max="5" value="3"></div>
+        </div>
+        <label class="chk"><input id="nw-erode" type="checkbox" checked> <span data-i18n="new.erode">Apply natural hydraulic erosion</span></label>
+      </div>
+      <div class="row-2">
+        <button id="new-rand">🎲 <span data-i18n="new.rand">Random Seed</span></button>
+        <button id="new-apply" class="primary" data-i18n="new.create">Generate</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Save / Load / Export / Import Modal -->
+  <div id="modal-save" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><b data-i18n="save.title">Save, Load &amp; Export / Import</b><button data-close="modal-save">✕</button></div>
+      <div class="row-save">
+        <input id="save-name" type="text" data-i18n-placeholder="save.namePh" placeholder="map-name" value="new-world">
+        <button id="do-save" class="primary" data-i18n="save.btn">Save (.wmap)</button>
+      </div>
+      <div class="row-2">
+        <button id="do-export" class="success">📦 <span data-i18n="save.exportPkg">Export Game Package</span></button>
+        <button id="do-dl">⬇ <span data-i18n="save.dlWmap">Download .wmap (gz)</span></button>
+      </div>
+      <div class="row-3">
+        <button id="do-dl-hm">🗺 RAW</button>
+        <button id="do-dl-obj">🧊 .OBJ</button>
+        <button id="do-dl-glb" class="success">📦 .GLB</button>
+      </div>
+
+      <div class="sub-box">
+        <div class="row-between">
+          <span class="mini" data-i18n="save.hmImport">Import Heightmap (.png/.jpg/.raw)</span>
+          <label class="mini-btn file-btn"><span data-i18n="save.pickFile">Choose File</span><input id="do-import-hm" type="file" accept=".png,.jpg,.jpeg,.webp,.raw,.r16" hidden></label>
+        </div>
+        <div class="row-2">
+          <div class="num-f"><label>Min Y (m)</label><input id="hm-min" type="number" value="-20"></div>
+          <div class="num-f"><label>Max Y (m)</label><input id="hm-max" type="number" value="360"></div>
+        </div>
+      </div>
+
+      <div class="row-between">
+        <label class="chk"><input id="chk-autosave" type="checkbox" checked> <span data-i18n="save.autosave">Autosave (3 min)</span></label>
+        <label class="mini-btn file-btn"><span data-i18n="save.openWmap">Open .wmap</span><input id="do-upload-wmap" type="file" accept=".wmap" hidden></label>
+      </div>
+      <div id="save-list"></div>
+    </div>
+  </div>
+
+  <!-- Big World (Multi-Tile Grid) Modal -->
+  <div id="modal-world" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head"><b data-i18n="world.title">Big World (Multi-Tile Grid)</b><button data-close="modal-world">✕</button></div>
+      <div class="row-save">
+        <input id="w-name" type="text" data-i18n-placeholder="world.namePh" placeholder="world-name" value="grand-continent">
+        <select id="w-size" style="width:110px">
+          <option value="2">2×2 (3 km)</option>
+          <option value="3">3×3 (4.5 km)</option>
+        </select>
+        <button id="w-create" class="primary" data-i18n="world.create">Init</button>
+      </div>
+      <div class="mini" id="tile-active-info">No active multi-tile world.</div>
+      <div id="tile-grid" class="tile-grid"></div>
+      <div class="row-2">
+        <button id="w-save-tile" class="success" data-i18n="world.saveTile">Save Active Tile</button>
+        <button id="w-stitch" data-i18n="world.stitch">Stitch Neighbor Edges</button>
+      </div>
+      <div class="lbl"><span class="ltxt" data-i18n="world.list">Saved Multi-Tile Worlds</span></div>
+      <div id="world-list"></div>
+    </div>
+  </div>
+
+  <!-- Keyboard & Mouse Shortcuts Modal -->
+  <div id="modal-help" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head"><b data-i18n="help.title">Keyboard &amp; Mouse Shortcuts</b><button data-close="modal-help">✕</button></div>
+      <div class="hk-cols">
+        <div class="sub-box">
+          <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="help.cam">Camera &amp; Modes</span></div>
+          <div class="hk-row"><kbd>LMB / RMB</kbd><span data-i18n="help.orbit">Orbit / Pan camera (Orbit mode)</span></div>
+          <div class="hk-row"><kbd>WASD</kbd><span data-i18n="help.fly">Fly camera / Walk in Walk Mode</span></div>
+          <div class="hk-row"><kbd>Shift</kbd><span data-i18n="help.sprint">Fast fly / Sprint</span></div>
+          <div class="hk-row"><kbd>F</kbd><span data-i18n="help.walk">Toggle First-Person Walk Mode</span></div>
+          <div class="hk-row"><kbd>V B G Y P R M T O C</kbd><span data-i18n="help.tools">Switch tools</span></div>
+        </div>
+        <div class="sub-box">
+          <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="help.edit">Editing &amp; Tools</span></div>
+          <div class="hk-row"><kbd>Alt+Wheel / [ ]</kbd><span data-i18n="help.brushSize">Adjust brush radius</span></div>
+          <div class="hk-row"><kbd>1–9, 0</kbd><span data-i18n="help.sculptKeys">Select sculpt tool 1–10</span></div>
+          <div class="hk-row"><kbd>1 / 2 / 3</kbd><span data-i18n="help.gizmoKeys">Move / Rotate / Scale (Object mode)</span></div>
+          <div class="hk-row"><kbd>Ctrl+Z / Ctrl+Y</kbd><span data-i18n="help.undoRedo">Undo / Redo (unified history)</span></div>
+          <div class="hk-row"><kbd>Ctrl+S</kbd><span data-i18n="help.save">Quick save (.wmap)</span></div>
+          <div class="hk-row"><kbd>Ctrl+C / V / D</kbd><span data-i18n="help.copyPaste">Copy / Paste / Duplicate object</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.bundle.js"></script>
+</body>
+</html>

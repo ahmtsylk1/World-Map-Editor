@@ -1,0 +1,29 @@
+ATTRIBUTION NOTICE — World Map Editor (Adem Engine)
+===================================================
+
+Author    : ahmtsylk1
+Repository: https://github.com/ahmtsylk1/World-Map-Editor
+
+When publishing a game, map, mod, video, screenshot, or exported asset pack
+created with World Map Editor (Adem Engine) or its bundled assets (`assets/`),
+please include one of the following visible attribution lines in your credits,
+store page, or README:
+
+English:
+  Created with World Map Editor (Adem Engine) by ahmtsylk1
+  https://github.com/ahmtsylk1/World-Map-Editor
+
+Türkçe:
+  World Map Editor (Adem Engine) ile oluşturuldu — ahmtsylk1
+  https://github.com/ahmtsylk1/World-Map-Editor
+
+Note: For works created strictly without attribution, please contact the author
+for separate written permission.
+
+------------------------------------------------------------------------------
+THIRD-PARTY OPEN-SOURCE DEPENDENCIES
+------------------------------------------------------------------------------
+
+- Three.js — MIT License (https://github.com/mrdoob/three.js)
+- @dgreenheck/ez-tree — MIT License (https://github.com/dgreenheck/ez-tree)
+- esbuild — MIT License (https://github.com/evanw/esbuild)

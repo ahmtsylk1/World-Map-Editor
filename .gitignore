@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output (regenerated via `npm run build` or `baslat.bat`)
+public/app.bundle.js
+
+# Local saves & exports
+saves/
+
+# OS & temporary files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini
