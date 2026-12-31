@@ -85,6 +85,7 @@ export class WorldData {
     this.objects = [];
     this.splines = [];
     this.pois = [];
+    this.cities = [];
     this.macro = { natural: () => -6 };
   }
 
@@ -168,6 +169,7 @@ export class WorldData {
     this.objects = [];
     this.splines = [];
     this.pois = [];
+    this.cities = [];
     this.regions = defaultRegions();
 
     const nz = makeNoise(this.seed);
@@ -505,6 +507,7 @@ export class WorldData {
         density: p.density ?? 1,
         notes: typeof p.notes === 'string' ? p.notes : '',
       })),
+      cities: this.cities || [],
     };
     const enc = new TextEncoder().encode(JSON.stringify(meta));
     const total = 12 + enc.byteLength
@@ -575,6 +578,7 @@ export class WorldData {
       : [];
     this.splines = Array.isArray(meta.splines) ? meta.splines : [];
     this.pois = Array.isArray(meta.pois) ? meta.pois : [];
+    this.cities = Array.isArray(meta.cities) ? meta.cities : [];
     return meta;
   }
 }

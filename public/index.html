@@ -89,6 +89,9 @@
     <button data-mode="object" data-i18n-title="title.object" title="Props, Scatter &amp; Prefabs [O]">
       <span class="ri">🏛</span><span class="rl" data-i18n="mode.object">Objects</span><kbd>O</kbd>
     </button>
+    <button data-mode="city" data-i18n-title="title.city" title="Procedural City Generator &amp; Watabou JSON [K]">
+      <span class="ri">🏰</span><span class="rl" data-i18n="mode.city">City</span><kbd>K</kbd>
+    </button>
     <div class="rail-sep"></div>
     <button id="btn-atmos" data-mode="atmos" data-i18n-title="title.atmos" title="Atmosphere, Quality &amp; Water [C]">
       <span class="ri">☀</span><span class="rl" data-i18n="mode.atmos">Climate</span><kbd>C</kbd>
@@ -384,7 +387,60 @@
       <div id="obj-outliner"></div>
     </div>
 
-    <!-- 9. Atmosphere, Quality & Water -->
+    <!-- 9. City Generator (Watabou-style & Watabou JSON Importer) -->
+    <div id="sec-city" class="panel-sec tool-sec hidden">
+      <div class="lbl"><span class="ltxt" data-i18n="city.size">City Size</span></div>
+      <div class="seg" id="ct-size-seg">
+        <button data-csize="village" data-i18n="city.size.village">Village</button>
+        <button data-csize="town" class="aktif" data-i18n="city.size.town">Town</button>
+        <button data-csize="capital" data-i18n="city.size.capital">Capital</button>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="city.style">Architecture Style</span></div>
+      <div class="seg" id="ct-style-seg">
+        <button data-cstyle="medieval" class="aktif" data-i18n="city.style.medieval">Medieval</button>
+        <button data-cstyle="asian" data-i18n="city.style.asian">Asian</button>
+      </div>
+
+      <div class="row-2">
+        <div class="num-f"><label data-i18n="city.seed">Seed</label><input id="ct-seed" type="number" value="4201"></div>
+        <div class="num-f"><label>&nbsp;</label><button id="ct-rand">🎲 <span data-i18n="new.rand">Random</span></button></div>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="city.scale">Scale</span> <span id="ct-scale-txt">1.0×</span></div>
+      <input id="ct-scale" type="range" min="0.55" max="1.8" step="0.05" value="1.0">
+
+      <div class="lbl"><span class="ltxt" data-i18n="city.rot">Rotation</span> <span id="ct-rot-txt">0°</span></div>
+      <input id="ct-rot" type="range" min="0" max="360" step="5" value="0">
+
+      <div class="sub-box">
+        <label class="chk"><input id="ct-walled" type="checkbox" checked> <span data-i18n="city.walled">City walls &amp; gates</span></label>
+        <label class="chk"><input id="ct-citadel" type="checkbox" checked> <span data-i18n="city.citadel">Inner citadel keep</span></label>
+        <label class="chk"><input id="ct-farms" type="checkbox" checked> <span data-i18n="city.farms">Outer farm fields</span></label>
+        <label class="chk"><input id="ct-flatten" type="checkbox" checked> <span data-i18n="city.flatten">Flatten terrain softly</span></label>
+        <label class="chk"><input id="ct-poi" type="checkbox" checked> <span data-i18n="city.addPoi">Add city POI marker</span></label>
+      </div>
+
+      <button id="ct-gen-center" class="success" style="justify-content:center" data-i18n="city.genCenter">+ Generate at Center</button>
+      <div class="tip" data-i18n="city.placeTip">Or single left-click anywhere on the map to build the city there.</div>
+
+      <div class="sub-box">
+        <div class="row-between">
+          <span class="mini" data-i18n="city.watabouTitle">Import Watabou MFCG (.json)</span>
+          <label class="mini-btn file-btn"><span data-i18n="city.watabouBtn">Load JSON</span><input id="ct-watabou-file" type="file" accept=".json" hidden></label>
+        </div>
+        <div class="lbl"><span class="ltxt" data-i18n="city.watabouDiam">Target Diameter</span> <span id="ct-wd-txt">150 m</span></div>
+        <input id="ct-watabou-diam" type="range" min="70" max="320" step="10" value="150">
+        <div class="mini" id="ct-watabou-status">Using built-in procedural generator.</div>
+        <button id="ct-watabou-clear" class="mini-btn hidden" data-i18n="city.watabouClear">Clear JSON</button>
+        <div class="tip" data-i18n="city.watabouTip">Export JSON from Watabou Medieval Fantasy City Generator, then click the map to place it in 3D.</div>
+      </div>
+
+      <div class="lbl"><span class="ltxt" data-i18n="city.listTitle">Placed Cities</span></div>
+      <div id="city-list"></div>
+    </div>
+
+    <!-- 10. Atmosphere, Quality & Water -->
     <div id="sec-atmos" class="panel-sec tool-sec hidden">
       <div class="lbl"><span class="ltxt" data-i18n="at.quality">Graphics Quality</span></div>
       <div class="seg" id="quality-seg">
@@ -559,7 +615,7 @@
           <div class="hk-row"><kbd>WASD</kbd><span data-i18n="help.fly">Fly camera / Walk in Walk Mode</span></div>
           <div class="hk-row"><kbd>Shift</kbd><span data-i18n="help.sprint">Fast fly / Sprint</span></div>
           <div class="hk-row"><kbd>F</kbd><span data-i18n="help.walk">Toggle First-Person Walk Mode</span></div>
-          <div class="hk-row"><kbd>V B G Y P R M T O C</kbd><span data-i18n="help.tools">Switch tools</span></div>
+          <div class="hk-row"><kbd>V B G Y P R M T O K C</kbd><span data-i18n="help.tools">Switch tools</span></div>
         </div>
         <div class="sub-box">
           <div class="lbl" style="margin-top:0"><span class="ltxt" data-i18n="help.edit">Editing &amp; Tools</span></div>

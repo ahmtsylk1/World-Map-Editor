@@ -176,6 +176,33 @@ export function exportFantasyMapPNG(world, res = 2048) {
     ctx.restore();
   }
 
+  // 4b. Şehirler (mürekkep sur çizgileri ve kiremit çatı kümeleri)
+  for (const city of world.cities || []) {
+    const ox = city.cx || 0, oz = city.cz || 0;
+    ctx.fillStyle = 'rgba(138, 66, 42, 0.82)';
+    for (const b of city.buildings || []) {
+      if (!b.pts?.length) continue;
+      ctx.beginPath();
+      b.pts.forEach((p, idx) => {
+        const [px, pz] = toPx(ox + p[0], oz + p[1]);
+        if (idx === 0) ctx.moveTo(px, pz); else ctx.lineTo(px, pz);
+      });
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (city.walls?.length) {
+      ctx.strokeStyle = '#2d1b0d';
+      ctx.lineWidth = Math.max(3, res * 0.0024);
+      ctx.beginPath();
+      for (const [a, b] of city.walls) {
+        const [ax, az] = toPx(ox + a[0], oz + a[1]);
+        const [bx, bz] = toPx(ox + b[0], oz + b[1]);
+        ctx.moveTo(ax, az); ctx.lineTo(bx, bz);
+      }
+      ctx.stroke();
+    }
+  }
+
   // 5. Bölge isimleri (Merkezlerine büyük serif etiket)
   const regSums = new Map();
   for (let mz = 0; mz < MAP_RES; mz += 4) {

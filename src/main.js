@@ -30,6 +30,8 @@ import { WalkMode } from './editor/walkMode.js';
 import { exportSceneGLB } from './editor/exporters.js';
 import { exportFantasyMapPNG } from './editor/fantasyMap.js';
 import { WorldTileManager } from './editor/worldTiles.js';
+import { CityManager } from './editor/cityManager.js';
+import { parseWatabouJSON } from './editor/cityGen.js';
 import { escHtml } from './editor/dom.js';
 import { t, getLang, toggleLang, applyI18nDOM, onLangChange } from './editor/i18n.js';
 
@@ -148,9 +150,11 @@ async function start() {
 
   let objMgr = null;
   let poiMgr = null;
+  let cityMgr = null;
   const brush = new BrushEngine(world, terrain, trees, (x0, z0, x1, z1) => {
     if (objMgr) objMgr.syncGroundInBox(x0, z0, x1, z1);
     if (poiMgr) poiMgr.syncGroundInBox(x0, z0, x1, z1);
+    if (cityMgr) cityMgr.syncGroundInBox(x0, z0, x1, z1);
   });
 
   const regions = new RegionManager(world, terrain, $('#region-labels'));
@@ -166,6 +170,11 @@ async function start() {
   poiMgr = new PoiManager(world, scene, $('#poi-labels'), brush, {
     onFocus: focusCam,
     onChanged: () => { dirtyForAutosave = true; },
+  });
+  cityMgr = new CityManager(world, scene, terrain, trees, brush, poiMgr, propMats, {
+    onFocus: focusCam,
+    onChanged: () => { dirtyForAutosave = true; minimap.bake(); },
+    onToast: toast,
   });
   const walkMode = new WalkMode(world, cam, canvas, controls, regions);
   walkMode.setSoundEngine(sound);
@@ -233,7 +242,7 @@ async function start() {
   const isBrushMode = (m) => m === 'sculpt' || m === 'biome' || m === 'surface' || m === 'region' || m === 'tree';
   const showsBrushRing = () => {
     if (walkMode.active) return false;
-    if (isBrushMode(mode)) return true;
+    if (isBrushMode(mode) || mode === 'city') return true;
     if (mode === 'object' && (objMgr.subMode === 'place' || objMgr.subMode === 'scatter' || objMgr.subMode === 'prefab')) return true;
     return false;
   };
@@ -256,6 +265,7 @@ async function start() {
     else if (mode === 'surface') hex = SURFACE_DEFS.find((s) => s.id === brush.settings.surface)?.color || '#d8b464';
     else if (mode === 'region') hex = regions.getById(brush.settings.regionId)?.color || '#ff6b6b';
     else if (mode === 'tree') hex = brush.settings.treeErase ? '#ff6b6b' : '#4ee07a';
+    else if (mode === 'city') { hex = '#f2bc57'; rad = cityMgr.getPreviewRadius(); }
     else if (mode === 'object') {
       hex = objMgr.subMode === 'scatter' ? '#62e8ff' : '#ffcf6a';
       rad = objMgr.subMode === 'scatter' ? brush.settings.radius : objMgr.subMode === 'prefab' ? 14 : 6;
@@ -268,13 +278,15 @@ async function start() {
   };
 
   const updateReadoutHint = () => {
-    const leftAction = isBrushMode(mode) || mode === 'spline' || mode === 'poi'
+    const leftAction = isBrushMode(mode) || mode === 'spline' || mode === 'poi' || mode === 'city'
       || (mode === 'object' && (objMgr.subMode === 'place' || objMgr.subMode === 'scatter' || objMgr.subMode === 'prefab'));
     $('#ro-hint').textContent = mode === 'spline'
       ? t('ro.hintSpline')
       : mode === 'poi'
         ? t('ro.hintPoi')
-        : leftAction ? t('ro.hintBrush') : t('ro.hintOrbit');
+        : mode === 'city'
+          ? t('ro.hintCity')
+          : leftAction ? t('ro.hintBrush') : t('ro.hintOrbit');
   };
 
   const setMode = (m) => {
@@ -317,7 +329,7 @@ async function start() {
 
     objMgr.syncGizmoVisibility(m);
 
-    const leftAction = isBrushMode(m) || m === 'spline' || m === 'poi'
+    const leftAction = isBrushMode(m) || m === 'spline' || m === 'poi' || m === 'city'
       || (m === 'object' && (objMgr.subMode === 'place' || objMgr.subMode === 'scatter' || objMgr.subMode === 'prefab'));
     controls.mouseButtons.LEFT = leftAction ? null : THREE.MOUSE.ROTATE;
     controls.mouseButtons.RIGHT = leftAction ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
@@ -826,6 +838,86 @@ async function start() {
   $('#obj-search').oninput = (e) => { objMgr.searchQuery = e.target.value; objMgr.renderOutliner(); };
   $('#obj-cat-filter').onchange = (e) => { objMgr.categoryFilter = e.target.value; objMgr.renderOutliner(); };
 
+  // City Generator & Watabou JSON Importer wiring
+  const syncWatabouStatus = () => {
+    const stEl = $('#ct-watabou-status');
+    const clrBtn = $('#ct-watabou-clear');
+    if (cityMgr.watabouDraft) {
+      stEl.textContent = t('city.watabouLoaded', { name: cityMgr.watabouName, n: cityMgr.watabouDraft.buildings.length });
+      clrBtn.classList.remove('hidden');
+    } else {
+      stEl.textContent = t('city.watabouNone');
+      clrBtn.classList.add('hidden');
+    }
+  };
+  $$('[data-csize]').forEach((b) => {
+    b.onclick = () => {
+      cityMgr.settings.size = b.dataset.csize;
+      $$('[data-csize]').forEach((x) => x.classList.toggle('aktif', x === b));
+      updateBrushVisual();
+    };
+  });
+  $$('[data-cstyle]').forEach((b) => {
+    b.onclick = () => {
+      cityMgr.settings.style = b.dataset.cstyle;
+      if (cityMgr.watabouDraft) cityMgr.watabouDraft.style = b.dataset.cstyle;
+      $$('[data-cstyle]').forEach((x) => x.classList.toggle('aktif', x === b));
+    };
+  });
+  $('#ct-seed').oninput = (e) => { cityMgr.settings.seed = parseInt(e.target.value, 10) || 1; };
+  $('#ct-rand').onclick = () => {
+    const s = Math.floor(Math.random() * 999999);
+    cityMgr.settings.seed = s;
+    $('#ct-seed').value = s;
+  };
+  $('#ct-scale').oninput = (e) => { cityMgr.settings.scale = +e.target.value; $('#ct-scale-txt').textContent = `${cityMgr.settings.scale.toFixed(2)}×`; updateBrushVisual(); };
+  $('#ct-rot').oninput = (e) => { cityMgr.settings.rotDeg = +e.target.value; $('#ct-rot-txt').textContent = `${e.target.value}°`; };
+  $('#ct-walled').onchange = (e) => { cityMgr.settings.walled = e.target.checked; };
+  $('#ct-citadel').onchange = (e) => { cityMgr.settings.citadel = e.target.checked; };
+  $('#ct-farms').onchange = (e) => { cityMgr.settings.farms = e.target.checked; updateBrushVisual(); };
+  $('#ct-flatten').onchange = (e) => { cityMgr.settings.flatten = e.target.checked; };
+  $('#ct-poi').onchange = (e) => { cityMgr.settings.addPoi = e.target.checked; };
+  $('#ct-watabou-diam').oninput = (e) => {
+    cityMgr.settings.watabouDiam = +e.target.value;
+    $('#ct-wd-txt').textContent = `${e.target.value} m`;
+  };
+  let lastWatabouRaw = null;
+  $('#ct-watabou-file').onchange = async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    try {
+      const txt = await f.text();
+      lastWatabouRaw = JSON.parse(txt);
+      cityMgr.watabouDraft = parseWatabouJSON(lastWatabouRaw, cityMgr.settings.watabouDiam, cityMgr.settings.style);
+      cityMgr.watabouName = f.name.replace(/\.json$/i, '');
+      syncWatabouStatus();
+      updateBrushVisual();
+      toast(t('city.toastWatabouOk', { n: cityMgr.watabouDraft.buildings.length }), 3200);
+    } catch (err) {
+      toast(t('city.toastWatabouErr', { msg: err.message }), 3800);
+    }
+    e.target.value = '';
+  };
+  $('#ct-watabou-clear').onclick = () => {
+    cityMgr.watabouDraft = null;
+    cityMgr.watabouName = '';
+    lastWatabouRaw = null;
+    syncWatabouStatus();
+    updateBrushVisual();
+    toast(t('city.toastWatabouCleared'));
+  };
+  $('#ct-gen-center').onclick = () => {
+    const tr = controls.target;
+    const layout = lastWatabouRaw
+      ? parseWatabouJSON(lastWatabouRaw, cityMgr.settings.watabouDiam, cityMgr.settings.style)
+      : null;
+    const city = cityMgr.placeCity(tr.x, tr.z, layout);
+    updateTreeCount();
+    minimap.bake();
+    dirtyForAutosave = true;
+    toast(t('city.toastPlaced', { name: city.name, n: city.buildings.length }), 3000);
+  };
+
   const applyQuality = (key) => {
     const p = QUALITY_PRESETS[key] || QUALITY_PRESETS.med;
     currentQualityKey = key;
@@ -921,6 +1013,7 @@ async function start() {
     await objMgr.rebuildFromWorld();
     splines.rebuildFromWorld();
     poiMgr.rebuildFromWorld();
+    cityMgr.rebuildFromWorld();
     regions.syncPalette();
     regions.recomputeCentroids();
     renderRegionList();
@@ -1078,7 +1171,7 @@ async function start() {
   };
   $('#do-dl-glb').onclick = async () => {
     try {
-      const sz = await exportSceneGLB(world, objMgr, splines, 8);
+      const sz = await exportSceneGLB(world, objMgr, splines, cityMgr, 8);
       toast(t('toast.dlGlb', { mb: (sz / 1048576).toFixed(2) }));
     } catch (err) { toast(t('load.error', { msg: err.message })); }
   };
@@ -1154,6 +1247,8 @@ async function start() {
     populateObjCatalog();
     renderPrefabs();
     objMgr.renderOutliner();
+    cityMgr.renderList();
+    syncWatabouStatus();
     renderWaterStyles();
     renderPresets();
     syncAtmosUI();
@@ -1224,6 +1319,19 @@ async function start() {
       if (lastHit) {
         const poi = poiMgr.addPoi(lastHit.x, lastHit.z, poiMgr.defaultType);
         toast(t('toast.poiAdded', { name: poi.name }));
+      }
+      return;
+    }
+    if (mode === 'city') {
+      if (lastHit) {
+        const layout = lastWatabouRaw
+          ? parseWatabouJSON(lastWatabouRaw, cityMgr.settings.watabouDiam, cityMgr.settings.style)
+          : null;
+        const city = cityMgr.placeCity(lastHit.x, lastHit.z, layout);
+        updateTreeCount();
+        minimap.bake();
+        dirtyForAutosave = true;
+        toast(t('city.toastPlaced', { name: city.name, n: city.buildings.length }), 3000);
       }
       return;
     }
@@ -1323,6 +1431,7 @@ async function start() {
       if (e.code === 'KeyM') { setMode(mode === 'poi' ? 'orbit' : 'poi'); return; }
       if (e.code === 'KeyT') { setMode(mode === 'tree' ? 'orbit' : 'tree'); return; }
       if (e.code === 'KeyO') { setMode(mode === 'object' ? 'orbit' : 'object'); return; }
+      if (e.code === 'KeyK') { setMode(mode === 'city' ? 'orbit' : 'city'); return; }
       if (e.code === 'KeyC') { setMode(mode === 'atmos' ? 'orbit' : 'atmos'); return; }
       if (e.code === 'BracketLeft') { brush.settings.radius = Math.max(4, brush.settings.radius - 4); $('#br-r').value = brush.settings.radius; $('#br-r-txt').textContent = `${brush.settings.radius} m`; updateBrushVisual(); return; }
       if (e.code === 'BracketRight') { brush.settings.radius = Math.min(160, brush.settings.radius + 4); $('#br-r').value = brush.settings.radius; $('#br-r-txt').textContent = `${brush.settings.radius} m`; updateBrushVisual(); return; }

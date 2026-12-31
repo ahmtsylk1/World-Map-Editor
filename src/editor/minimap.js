@@ -154,6 +154,28 @@ export class Minimap {
       ctx.stroke();
     }
 
+    // Kayıtlı Şehirler (surlar ve bina blokları)
+    for (const c of this.world.cities || []) {
+      const ox = c.cx || 0, oz = c.cz || 0;
+      if (c.walls?.length) {
+        ctx.strokeStyle = 'rgba(242, 224, 180, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (const [a, b] of c.walls) {
+          const [ax, az] = toPx(ox + a[0], oz + a[1]);
+          const [bx, bz] = toPx(ox + b[0], oz + b[1]);
+          ctx.moveTo(ax, az); ctx.lineTo(bx, bz);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = 'rgba(218, 128, 78, 0.85)';
+      for (const b of c.buildings || []) {
+        if (!b.pts?.length) continue;
+        const [bx, bz] = toPx(ox + b.pts[0][0], oz + b.pts[0][1]);
+        ctx.fillRect(bx - 1, bz - 1, 2, 2);
+      }
+    }
+
     // RPG POI / Spawn noktaları
     const poiColors = {
       city: '#ffcf6a', dungeon: '#b678f5', waypoint: '#45d4ff',

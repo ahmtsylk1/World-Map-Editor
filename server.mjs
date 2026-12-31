@@ -205,6 +205,7 @@ http.createServer(async (req, res) => {
       fs.writeFileSync(path.join(outDir, 'objects.json'), JSON.stringify(meta.objects || [], null, 2));
       fs.writeFileSync(path.join(outDir, 'splines.json'), JSON.stringify(meta.splines || [], null, 2));
       fs.writeFileSync(path.join(outDir, 'pois.json'), JSON.stringify(meta.pois || [], null, 2));
+      fs.writeFileSync(path.join(outDir, 'cities.json'), JSON.stringify(meta.cities || [], null, 2));
 
       const readme = [
         `Worldmap Editor — Oyun Dışa Aktarım Paketi (${name})`,
@@ -228,6 +229,7 @@ http.createServer(async (req, res) => {
         `- objects.json    : Yerleştirilmiş objeler ve dönüş/ölçek bilgileri`,
         `- splines.json    : Yol/nehir/sur eğri kontrol noktaları`,
         `- pois.json       : RPG POI, waypoint, spawn ve boss alanları`,
+        `- cities.json     : Prosedürel ve Watabou'dan içe aktarılan 3B şehir düzenleri`,
         `- meta.json       : Tüm dünya meta verileri ve ağaç listesi`,
         ``,
         `Motor İçe Aktarım İpuçları:`,

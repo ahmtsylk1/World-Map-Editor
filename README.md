@@ -20,6 +20,11 @@ Default UI language is **English** with live instant switching to **Turkish** (`
 | ![Smart Continent & Regions](docs/screenshots/03-continent-regions.png) | ![First-Person Walk Test Mode](docs/screenshots/04-walk-mode.png) |
 | *Temperature × Moisture biomes, rivers, auto-villages, A\* roads & glowing region borders* | *1.8m eye height, swaying grass, trees, slope physics & procedural Web Audio* |
 
+| Procedural 3D City Generator (Watabou-Style + JSON Import) |
+| :---: |
+| ![Procedural 3D Walled City](docs/screenshots/05-procedural-city.png) |
+| *130 merged buildings, closed curtain walls, towers, gatehouses, citadel keep, cobble plaza & outer farms at 60 FPS* |
+
 ---
 
 ## Features
@@ -30,6 +35,7 @@ Default UI language is **English** with live instant switching to **Turkish** (`
 - **Splines (Roads / Rivers / Walls):** Editable 3D control points (drag to move, insert midpoint, delete point) for curved dirt/stone roads, **sloped flowing river shader ribbons**, and arrayed wall/prop chains.
 - **Smart Procedural World Generator v2:** Temperature × Moisture biome matrix, mountain scale sliders, steepest-descent rivers, auto-placed villages, **A\* road pathfinding**, and automatic wooden/stone bridges at river crossings.
 - **Regions & RPG POIs:** Paintable region overlay with border glow, level ranges, PvP flag, per-region climate preview, and notes. Place City, Dungeon, Waypoint, Mob Spawn, Boss, and Resource Node markers.
+- **Procedural 3D City Generator & Watabou JSON Importer (`K`):** MIT-licensed built-in Watabou-style generator (Village / Town / Capital, Medieval / Asian, walls, towers, gatehouses, inner citadel keep, central cobble plaza, radial/ring streets, outer farm fields) rendered as merged 5-draw-call meshes — **plus** direct import of **Watabou Medieval Fantasy City Generator** `.json` exports into 3D.
 - **Trees & Props:** EZ-Tree + 8-directional impostors, live plant/erase brush, auto-forest by biome, 26 procedural props with normal maps & atmospheric shader patching, custom `.glb`/`.gltf` upload, 4 prefabs, scatter brush (single-stroke undo), `InstancedMesh` rock batching, fixed 6-light `LightPool`, multi-select group move, grid/angle snap, and searchable Outliner.
 - **Atmosphere & Audio:** Dynamic day/night cycle, 4 seasons, rain/snow weather, 5 water styles, underwater post-process filter, ambient particles (campfire sparks, lava embers, sakura petals, river spray), graphics quality presets (`Low / Med / High / Ultra`), and procedural **Web Audio** wind/rain/waves/fire + surface-aware footsteps.
 - **First-Person Walk Mode (`F`):** 1.8m eye height, sprint, jump, swim, slope collision, live HUD, and audio footsteps.

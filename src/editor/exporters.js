@@ -25,7 +25,7 @@ function biomeVertexColor(world, x, y, z) {
   }
 }
 
-export async function exportSceneGLB(world, objMgr, splines, step = 8) {
+export async function exportSceneGLB(world, objMgr, splines, cityMgr = null, step = 8) {
   const exportScene = new THREE.Scene();
   exportScene.name = `Worldmap_${world.preset}_${world.seed}`;
 
@@ -128,6 +128,37 @@ export async function exportSceneGLB(world, objMgr, splines, step = 8) {
       objRoot.add(clone);
     }
     exportScene.add(objRoot);
+  }
+
+  // 5. Prosedürel & Watabou 3B şehirler
+  if (cityMgr?.group?.children?.length) {
+    const cRoot = new THREE.Group();
+    cRoot.name = 'Cities';
+    const cMatMap = new Map();
+    const cleanCityMat = (src) => {
+      if (!src) return new THREE.MeshStandardMaterial({ color: '#cccccc' });
+      if (!cMatMap.has(src.uuid)) {
+        const cm = new THREE.MeshStandardMaterial({
+          color: src.color ? src.color.clone() : new THREE.Color('#dddddd'),
+          roughness: 0.85,
+          metalness: 0.04,
+        });
+        if (src.emissive) {
+          cm.emissive = src.emissive.clone();
+          cm.emissiveIntensity = src.emissiveIntensity ?? 1.0;
+        }
+        cMatMap.set(src.uuid, cm);
+      }
+      return cMatMap.get(src.uuid);
+    };
+    for (const cg of cityMgr.group.children) {
+      const clone = cg.clone(true);
+      clone.traverse((o) => {
+        if (o.isMesh) o.material = cleanCityMat(o.material);
+      });
+      cRoot.add(clone);
+    }
+    exportScene.add(cRoot);
   }
 
   const exporter = new GLTFExporter();
