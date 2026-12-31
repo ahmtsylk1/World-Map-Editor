@@ -1,5 +1,7 @@
 // Watabou-style Procedural 3D City Generator + Watabou MFCG JSON Importer (Pure JS, MIT)
-// Generates merged 5-material BufferGeometry meshes so even 250+ building capitals cost ~5 draw calls!
+// Generates merged multi-material BufferGeometry meshes (up to 12 buckets, ~10-12 draw calls for 250+ buildings)
+// with outward-facing framed multi-story glowing windows, street-facing wooden doors, 6 archetypes,
+// varied wall/roof materials, chimneys, central plaza well/market stalls, and landmark clock tower/pagoda.
 import * as THREE from 'three';
 import { makeRng, clamp } from '../engine/rng.js';
 
@@ -124,8 +126,20 @@ function makeRectPoly(cx, cz, w, d, ry = 0) {
   });
 }
 
+function scalePoly(pts, factor) {
+  const [cx, cz] = polyCentroid(pts);
+  return pts.map(([x, z]) => [cx + (x - cx) * factor, cz + (z - cz) * factor]);
+}
+
+function hashInt(n) {
+  let h = (n | 0) ^ 0x9e3779b9;
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 // =========================================================================
-// MERGED GEOMETRY BUILDER (fast low-draw-call cities)
+// MERGED GEOMETRY BUILDER (fast low-draw-call cities, outward Y-up winding)
 // =========================================================================
 class MeshBuilder {
   constructor() {
@@ -150,8 +164,6 @@ class MeshBuilder {
 
   addBox(cx, y0, cz, w, h, d, ry = 0, uvTile = 6) {
     const hw = w * 0.5, hd = d * 0.5, y1 = y0 + h;
-    // CCW in (x, z) right-handed math: (-hw,-hd) -> (-hw,+hd) -> (+hw,+hd) -> (+hw,-hd)
-    // Outward normal of edge a->b points RIGHT when viewed from +Y up!
     const cs = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, z]) => {
       const [rx, rz] = rotPt(x, z, ry);
       return [cx + rx, cz + rz];
@@ -159,11 +171,21 @@ class MeshBuilder {
     const uW = Math.max(0.5, w / uvTile), uD = Math.max(0.5, d / uvTile), vH = Math.max(0.5, h / uvTile);
     for (let i = 0; i < 4; i++) {
       const a = cs[i], b = cs[(i + 1) % 4];
-      // Outward facing wall quad: b -> a -> aTop -> bTop
       this.addQuad(b[0], y0, b[1], a[0], y0, a[1], a[0], y1, a[1], b[0], y1, b[1], i % 2 === 0 ? uW : uD, vH);
     }
-    // Top face facing +Y: a -> d -> c -> b (for CCW-from-bottom order)
     this.addQuad(cs[0][0], y1, cs[0][1], cs[3][0], y1, cs[3][1], cs[2][0], y1, cs[2][1], cs[1][0], y1, cs[1][1], uW, uD);
+    // Bottom face optional/skipped for buildings, add for floating beams/awnings via addBoxClosed
+  }
+
+  addBoxClosed(cx, y0, cz, w, h, d, ry = 0, uvTile = 6) {
+    this.addBox(cx, y0, cz, w, h, d, ry, uvTile);
+    const hw = w * 0.5, hd = d * 0.5;
+    const cs = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([x, z]) => {
+      const [rx, rz] = rotPt(x, z, ry);
+      return [cx + rx, cz + rz];
+    });
+    // Bottom face facing -Y
+    this.addQuad(cs[0][0], y0, cs[0][1], cs[1][0], y0, cs[1][1], cs[2][0], y0, cs[2][1], cs[3][0], y0, cs[3][1], 1, 1);
   }
 
   addCyl(cx, y0, cz, rt, rb, h, seg = 8, uvTile = 5) {
@@ -175,7 +197,6 @@ class MeshBuilder {
       const c1 = Math.cos(a1), s1 = Math.sin(a1);
       const uS = Math.max(0.5, (Math.PI * 2 * Math.max(rt, rb)) / (seg * uvTile));
       const vS = Math.max(0.5, h / uvTile);
-      // Outward-facing cylinder side in Y-up right-handed space
       this.addQuad(
         cx + c1 * rb, y0, cz + s1 * rb,
         cx + c0 * rb, y0, cz + s0 * rb,
@@ -194,7 +215,6 @@ class MeshBuilder {
     for (let i = 0; i < seg; i++) {
       const a0 = (i / seg) * Math.PI * 2;
       const a1 = ((i + 1) / seg) * Math.PI * 2;
-      // Outward/upward facing cone face
       this.addTri(
         cx + Math.cos(a1) * r, y0, cz + Math.sin(a1) * r,
         cx + Math.cos(a0) * r, y0, cz + Math.sin(a0) * r,
@@ -217,12 +237,12 @@ class MeshBuilder {
     }
   }
 
-  addPolyRoof(rawPts, yBase, ridgeH, style = 'medieval') {
+  addPolyRoof(rawPts, yBase, ridgeH, style = 'medieval', roofKind = 'hip') {
     const pts = ensureCCW(rawPts);
     if (pts.length < 3) return;
     const [cx, cz] = polyCentroid(pts);
-    const overhang = style === 'asian' ? 1.18 : 1.07;
-    const eaveY = style === 'asian' ? yBase - 0.15 : yBase;
+    const overhang = style === 'asian' ? 1.2 : 1.09;
+    const eaveY = style === 'asian' ? yBase - 0.18 : yBase - 0.08;
     const roofPts = pts.map(([x, z]) => [cx + (x - cx) * overhang, cz + (z - cz) * overhang]);
 
     if (roofPts.length === 4) {
@@ -232,12 +252,12 @@ class MeshBuilder {
       const a = roofPts[i0], b = roofPts[(i0 + 1) % 4], c = roofPts[(i0 + 2) % 4], d = roofPts[(i0 + 3) % 4];
       const mAD = [(a[0] + d[0]) * 0.5, (a[1] + d[1]) * 0.5];
       const mBC = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
-      const rA = [mAD[0] + (mBC[0] - mAD[0]) * 0.2, mAD[1] + (mBC[1] - mAD[1]) * 0.2];
-      const rB = [mBC[0] + (mAD[0] - mBC[0]) * 0.2, mBC[1] + (mAD[1] - mBC[1]) * 0.2];
+      const ridgeInset = roofKind === 'gable' ? 0.02 : 0.2;
+      const rA = [mAD[0] + (mBC[0] - mAD[0]) * ridgeInset, mAD[1] + (mBC[1] - mAD[1]) * ridgeInset];
+      const rB = [mBC[0] + (mAD[0] - mBC[0]) * ridgeInset, mBC[1] + (mAD[1] - mBC[1]) * ridgeInset];
       const ry = yBase + ridgeH;
-      // Outward/upward facing hipped roof faces
-      this.addQuad(b[0], eaveY, b[1], a[0], eaveY, a[1], rA[0], ry, rA[1], rB[0], ry, rB[1], 1.5, 1.0);
-      this.addQuad(d[0], eaveY, d[1], c[0], eaveY, c[1], rB[0], ry, rB[1], rA[0], ry, rA[1], 1.5, 1.0);
+      this.addQuad(b[0], eaveY, b[1], a[0], eaveY, a[1], rA[0], ry, rA[1], rB[0], ry, rB[1], 1.6, 1.1);
+      this.addQuad(d[0], eaveY, d[1], c[0], eaveY, c[1], rB[0], ry, rB[1], rA[0], ry, rA[1], 1.6, 1.1);
       this.addTri(c[0], eaveY, c[1], b[0], eaveY, b[1], rB[0], ry, rB[1], 0, 0, 1, 0, 0.5, 1);
       this.addTri(a[0], eaveY, a[1], d[0], eaveY, d[1], rA[0], ry, rA[1], 0, 0, 1, 0, 0.5, 1);
       return;
@@ -252,12 +272,11 @@ class MeshBuilder {
       const ry = yBase + ridgeH;
       for (let i = 0; i < roofPts.length; i++) {
         const a = roofPts[i], b = roofPts[(i + 1) % roofPts.length];
-        // Outward/upward facing tent roof triangle
         this.addTri(b[0], eaveY, b[1], a[0], eaveY, a[1], cx, ry, cz, 0, 0, 1, 0, 0.5, 1);
       }
     } else {
       const tris = triangulate2D(roofPts);
-      const ry = yBase + ridgeH * 0.25;
+      const ry = yBase + ridgeH * 0.28;
       for (const [i0, i1, i2] of tris) {
         const a = roofPts[i0], b = roofPts[i1], c = roofPts[i2];
         this.addTri(a[0], ry, a[1], c[0], ry, c[1], b[0], ry, b[1], a[0] * 0.2, a[1] * 0.2, c[0] * 0.2, c[1] * 0.2, b[0] * 0.2, b[1] * 0.2);
@@ -278,6 +297,211 @@ class MeshBuilder {
 }
 
 // =========================================================================
+// ARCHETYPE & MATERIAL ASSIGNMENT (shared by procedural & Watabou JSON)
+// =========================================================================
+function assignBuildingAppearance(b, idx, seed, distNorm, style) {
+  const h = hashInt(seed * 31 + idx * 977 + Math.round((b.h || 5) * 17));
+  const r1 = (h & 0xff) / 255;
+  const r2 = ((h >>> 8) & 0xff) / 255;
+  const r3 = ((h >>> 16) & 0xff) / 255;
+
+  let archetype = b.archetype;
+  if (!archetype) {
+    if (b.kind === 'farm') archetype = 'farm';
+    else if (b.kind === 'landmark') archetype = 'landmark';
+    else if (distNorm < 0.42) {
+      archetype = r1 < 0.22 ? 'tavern' : r1 < 0.72 ? 'townhouse' : 'l_house';
+    } else if (distNorm < 0.74) {
+      archetype = r1 < 0.34 ? 'l_house' : r1 < 0.72 ? 'townhouse' : 'cottage';
+    } else {
+      archetype = r1 < 0.68 ? 'cottage' : 'l_house';
+    }
+  }
+
+  let wallMat = b.wallMat;
+  if (!wallMat) {
+    if (style === 'asian') {
+      wallMat = archetype === 'landmark' ? 'plaster' : r2 < 0.56 ? 'plaster' : r2 < 0.85 ? 'wood' : 'stone';
+    } else if (archetype === 'landmark') {
+      wallMat = 'stone';
+    } else if (archetype === 'farm' || archetype === 'cottage') {
+      wallMat = r2 < 0.48 ? 'wood' : r2 < 0.85 ? 'plaster' : 'stone';
+    } else if (archetype === 'tavern') {
+      wallMat = r2 < 0.55 ? 'plaster' : 'brick';
+    } else if (archetype === 'townhouse') {
+      wallMat = r2 < 0.44 ? 'plaster' : r2 < 0.74 ? 'brick' : 'stone';
+    } else {
+      wallMat = r2 < 0.46 ? 'plaster' : r2 < 0.72 ? 'brick' : r2 < 0.88 ? 'stone' : 'wood';
+    }
+  }
+
+  let roofMat = b.roofMat;
+  if (!roofMat) {
+    if (style === 'asian') {
+      roofMat = r3 < 0.72 ? 'slate' : 'red';
+    } else if (archetype === 'landmark') {
+      roofMat = 'slate';
+    } else if (archetype === 'farm') {
+      roofMat = r3 < 0.82 ? 'thatch' : 'red';
+    } else if (archetype === 'cottage') {
+      roofMat = r3 < 0.62 ? 'thatch' : r3 < 0.88 ? 'red' : 'slate';
+    } else if (archetype === 'tavern') {
+      roofMat = r3 < 0.65 ? 'slate' : 'red';
+    } else {
+      roofMat = r3 < 0.58 ? 'red' : r3 < 0.9 ? 'slate' : 'thatch';
+    }
+  }
+
+  const hasChimney = b.hasChimney !== undefined
+    ? b.hasChimney
+    : (archetype !== 'landmark' && ((h >>> 24) & 0xff) < (archetype === 'tavern' ? 235 : 168));
+
+  return { archetype, wallMat, roofMat, hasChimney };
+}
+
+// =========================================================================
+// OUTWARD-FACING FACADE DETAILS: DOORS, FRAMED WINDOWS, TIMBER BELTS, CHIMNEYS
+// =========================================================================
+function addOutwardQuad(builder, mx, mz, ux, uz, nx, nz, halfW, y0, y1, off, uS = 1, vS = 1) {
+  const ox0 = mx - ux * halfW + nx * off;
+  const oz0 = mz - uz * halfW + nz * off;
+  const ox1 = mx + ux * halfW + nx * off;
+  const oz1 = mz + uz * halfW + nz * off;
+  // Matches addPolyWall winding (from b-side toward a-side along u): outward normal = (nx, 0, nz)
+  builder.addQuad(ox0, y0, oz0, ox1, y0, oz1, ox1, y1, oz1, ox0, y1, oz0, uS, vS);
+}
+
+function addWallBox(builder, cx, cz, nx, nz, ang, w, h, d, y0, offStart = 0, uvTile = 4) {
+  const cOff = offStart + d * 0.5;
+  builder.addBoxClosed(cx + nx * cOff, y0, cz + nz * cOff, w, h, d, ang, uvTile);
+}
+
+function addFramedWindow(bWood, bWin, cx, cz, ux, uz, nx, nz, ang, y0, winW, winH, offBase = 0) {
+  const hw = winW * 0.5;
+  // Dark wood backing / frame behind the glass pane (front at offBase + 0.10)
+  addWallBox(bWood, cx, cz, nx, nz, ang, winW + 0.24, winH + 0.24, 0.10, y0 - 0.12, offBase, 3);
+  // Warm glowing window glass quad cleanly in front of frame (offBase + 0.14) — zero z-fighting
+  addOutwardQuad(bWin, cx, cz, ux, uz, nx, nz, hw, y0, y0 + winH, offBase + 0.14, 1, 1);
+  // Projecting window sill (bottom)
+  addWallBox(bWood, cx, cz, nx, nz, ang, winW + 0.36, 0.14, 0.22, y0 - 0.18, offBase, 3);
+  // Crisp thin cross-mullions in front of glass
+  addWallBox(bWood, cx, cz, nx, nz, ang, 0.08, winH + 0.06, 0.05, y0 - 0.03, offBase + 0.14, 2);
+  addWallBox(bWood, cx, cz, nx, nz, ang, winW + 0.06, 0.08, 0.05, y0 + winH * 0.48 - 0.04, offBase + 0.14, 2);
+}
+
+function addStreetDoor(bDoorLeaf, bWood, bStone, bWin, cx, cz, ux, uz, nx, nz, ang, yBase, doorW, doorH) {
+  const hw = doorW * 0.5;
+  // Stone doorstep
+  addWallBox(bStone, cx, cz, nx, nz, ang, doorW + 0.62, 0.34, 0.58, yBase - 0.1, 0, 3);
+  // Warm wood door leaf (contrasts cleanly with dark wood frame)
+  addOutwardQuad(bDoorLeaf, cx, cz, ux, uz, nx, nz, hw, yBase + 0.22, yBase + 0.22 + doorH, 0.09, 1, 1.5);
+  // Left & right dark wood jambs + heavy lintel
+  addWallBox(bWood, cx - ux * (hw + 0.09), cz - uz * (hw + 0.09), nx, nz, ang, 0.18, doorH + 0.12, 0.18, yBase + 0.18, 0, 3);
+  addWallBox(bWood, cx + ux * (hw + 0.09), cz + uz * (hw + 0.09), nx, nz, ang, 0.18, doorH + 0.12, 0.18, yBase + 0.18, 0, 3);
+  addWallBox(bWood, cx, cz, nx, nz, ang, doorW + 0.42, 0.22, 0.24, yBase + 0.22 + doorH, 0, 3);
+  // Small projecting timber awning over door
+  addWallBox(bWood, cx, cz, nx, nz, ang, doorW + 0.88, 0.16, 0.72, yBase + 0.42 + doorH, 0, 3);
+  // Warm glowing tiny sconce lantern beside door
+  const lx = cx + ux * (hw + 0.48), lz = cz + uz * (hw + 0.48);
+  addWallBox(bWood, lx, lz, nx, nz, ang, 0.18, 0.08, 0.24, yBase + doorH * 0.86, 0, 2);
+  addOutwardQuad(bWin, lx, lz, ux, uz, nx, nz, 0.11, yBase + doorH * 0.72, yBase + doorH * 0.88, 0.20, 1, 1);
+}
+
+function addFacadeDetails(pts, baseY, wallH, opts, buckets) {
+  const wPts = ensureCCW(pts);
+  const n = wPts.length;
+  if (n < 3 || wallH < 2.8) return;
+
+  const { archetype, doorEdgeIdx = 0, skipPoly = null, hasBelt = false, upperOverhang = false, hasWallAt = 0 } = opts;
+  const { bWood, bStone, bWin, bDoorLeaf } = buckets;
+  const floorStartY = baseY + 0.5;
+  const usableH = wallH - 0.65;
+  const floors = clamp(Math.floor((usableH + 0.4) / 2.9), 1, 3);
+
+  // Pick valid door edge
+  let chosenDoor = -1;
+  if (doorEdgeIdx >= 0) {
+    let bestScore = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const a = wPts[i], b = wPts[(i + 1) % n];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < 3.0) continue;
+      const mx = (a[0] + b[0]) * 0.5, mz = (a[1] + b[1]) * 0.5;
+      if (skipPoly && pointInPoly(mx, mz, skipPoly)) continue;
+      const score = (i === doorEdgeIdx ? 1000 : 0) + len;
+      if (score > bestScore) { bestScore = score; chosenDoor = i; }
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    const a = wPts[i], b = wPts[(i + 1) % n];
+    // For CCW polygon: edge vector from b -> a gives outward normal (-uz, ux)
+    const dx = a[0] - b[0], dz = a[1] - b[1];
+    const len = Math.hypot(dx, dz);
+    if (len < 2.6) continue;
+    const ux = dx / len, uz = dz / len;
+    const nx = -uz, nz = ux;
+    const mx = (a[0] + b[0]) * 0.5, mz = (a[1] + b[1]) * 0.5;
+    if (skipPoly && pointInPoly(mx, mz, skipPoly)) continue;
+
+    const ang = Math.atan2(uz, ux);
+
+    // Street-facing door on chosen edge
+    const hasDoor = i === chosenDoor && len >= 3.0;
+    if (hasDoor) {
+      const doorW = archetype === 'tavern' ? 1.48 : 1.18;
+      const doorH = Math.min(2.15, usableH * 0.72);
+      addStreetDoor(bDoorLeaf, bWood, bStone, bWin, mx, mz, ux, uz, nx, nz, ang, baseY, doorW, doorH);
+    }
+
+    // Half-timber belt / corner posts for townhouse & tavern
+    if (hasBelt && floors >= 2) {
+      const beltY = floorStartY + usableH * (floors === 3 ? 0.36 : 0.48);
+      addWallBox(bWood, mx, mz, nx, nz, ang, len + 0.16, 0.22, upperOverhang ? 0.32 : 0.18, beltY - 0.11, 0, 4);
+    }
+    if (archetype === 'townhouse' || archetype === 'tavern' || archetype === 'l_house') {
+      // Dark wood corner posts
+      addWallBox(bWood, a[0], a[1], nx, nz, ang, 0.22, wallH - 0.45, 0.22, floorStartY, -0.05, 4);
+    }
+
+    // Multi-story framed glowing windows
+    const cols = clamp(Math.floor((len - 1.1) / 2.45), 1, 4);
+    const span = cols > 1 ? len - 2.3 : 0;
+    for (let fl = 0; fl < floors; fl++) {
+      const fBot = floorStartY + (usableH * fl) / floors;
+      const fH = usableH / floors;
+      const winH = Math.min(1.08, Math.max(0.68, fH * 0.46));
+      const winW = Math.min(0.92, Math.max(0.66, (len / cols) * 0.32));
+      const wy = fBot + Math.max(0.75, (fH - winH) * 0.56);
+      if (wy + winH > baseY + wallH - 0.28) continue;
+      // If upper floor has slight jetty overhang, shift window frame outward to sit flush on upper wall!
+      const offBase = (upperOverhang && fl >= 1) ? hasWallAt : 0;
+      for (let c = 0; c < cols; c++) {
+        const t = cols === 1 ? 0 : (c / (cols - 1) - 0.5) * span;
+        // Skip ground-floor center window on door edge so door & window never overlap
+        if (hasDoor && fl === 0 && Math.abs(t) < 1.35) continue;
+        const wx = mx + ux * t, wz = mz + uz * t;
+        addFramedWindow(bWood, bWin, wx, wz, ux, uz, nx, nz, ang, wy, winW, winH, offBase);
+      }
+    }
+  }
+}
+
+function addChimney(bStone, pts, baseY, wallH, ridgeH, rngVal = 0.35) {
+  const wPts = ensureCCW(pts);
+  if (wPts.length < 4) return;
+  const [cx, cz] = polyCentroid(wPts);
+  const a = wPts[0], b = wPts[1];
+  const vx = (a[0] + b[0]) * 0.5 - cx;
+  const vz = (a[1] + b[1]) * 0.5 - cz;
+  const chx = cx + vx * (0.38 + rngVal * 0.25);
+  const chz = cz + vz * (0.38 + rngVal * 0.25);
+  const chH = ridgeH + 1.45;
+  bStone.addBox(chx, baseY + wallH - 0.3, chz, 0.78, chH, 0.78, 0, 3);
+  bStone.addBoxClosed(chx, baseY + wallH - 0.3 + chH, chz, 0.96, 0.22, 0.96, 0, 3);
+}
+
+// =========================================================================
 // WATABOU-STYLE PROCEDURAL CITY LAYOUT GENERATOR (100% original MIT code)
 // =========================================================================
 export function generateCityLayout(opts = {}) {
@@ -292,10 +516,10 @@ export function generateCityLayout(opts = {}) {
   const rng = makeRng(seed);
 
   const presetCfg = {
-    village: { baseR: 48, sides: 10, gates: 3, targetBld: 48, ringFrac: 0.55, fields: 4 },
-    town:    { baseR: 78, sides: 12, gates: 4, targetBld: 130, ringFrac: 0.56, fields: 7 },
-    capital: { baseR: 112, sides: 14, gates: 5, targetBld: 245, ringFrac: 0.52, fields: 10 },
-  }[size] || { baseR: 78, sides: 12, gates: 4, targetBld: 130, ringFrac: 0.56, fields: 7 };
+    village: { baseR: 48, sides: 10, gates: 3, targetBld: 48, ringFrac: 0.55, fields: 4, stalls: 4 },
+    town:    { baseR: 78, sides: 12, gates: 4, targetBld: 130, ringFrac: 0.56, fields: 7, stalls: 6 },
+    capital: { baseR: 112, sides: 14, gates: 5, targetBld: 245, ringFrac: 0.52, fields: 10, stalls: 7 },
+  }[size] || { baseR: 78, sides: 12, gates: 4, targetBld: 130, ringFrac: 0.56, fields: 7, stalls: 6 };
 
   const baseR = presetCfg.baseR * scale;
 
@@ -308,11 +532,11 @@ export function generateCityLayout(opts = {}) {
   }
 
   // 2. Central irregular plaza
-  const plazaR = (size === 'village' ? 10 : size === 'capital' ? 18 : 14) * scale;
+  const plazaR = (size === 'village' ? 12 : size === 'capital' ? 20 : 16) * scale;
   const plazaPts = [];
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2 + rotRad + rng() * 0.2;
-    const rr = plazaR * (0.85 + rng() * 0.3);
+    const rr = plazaR * (0.88 + rng() * 0.25);
     plazaPts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
   }
 
@@ -377,6 +601,34 @@ export function generateCityLayout(opts = {}) {
     };
   }
 
+  // 5b. Colorful Market Stalls around the central plaza
+  const stalls = [];
+  const stallTries = presetCfg.stalls * 6;
+  for (let s = 0; s < stallTries && stalls.length < presetCfg.stalls; s++) {
+    const sa = (s / stallTries) * Math.PI * 2 + rotRad + 0.35;
+    const sr = plazaR * (size === 'village' ? 0.68 : 0.62);
+    const sx = Math.cos(sa) * sr, sz = Math.sin(sa) * sr;
+    // Avoid blocking main radial road exits
+    let hitsRoad = false;
+    for (const r of roads) {
+      if (r.kind !== 'main') continue;
+      for (let i = 0; i < Math.min(2, r.pts.length - 1); i++) {
+        if (distToSegSq(sx, sz, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) < (r.width * 0.56 + 1.2 * scale) ** 2) {
+          hitsRoad = true;
+        }
+      }
+    }
+    if (hitsRoad) continue;
+    if (stalls.some((o) => Math.hypot(o.x - sx, o.z - sz) < 4.5 * scale)) continue;
+    stalls.push({
+      x: sx, z: sz,
+      w: (size === 'village' ? 3.0 : 3.4) * scale,
+      d: (size === 'village' ? 2.1 : 2.3) * scale,
+      ang: sa + Math.PI * 0.5,
+      color: stalls.length % 2 === 0 ? 'red' : 'cream',
+    });
+  }
+
   // Collision check helper
   const buildings = [];
   const bldCenters = [];
@@ -397,9 +649,61 @@ export function generateCityLayout(opts = {}) {
     return false;
   };
 
-  const tryPlaceHouse = (bx, bz, ang, minD = 7.2 * scale) => {
+  // Pick door edge whose outward normal faces closest to target point (tx, tz)
+  const pickFacingEdge = (poly, tx, tz) => {
+    const ccw = ensureCCW(poly);
+    let best = 0, bestDot = -Infinity;
+    for (let i = 0; i < ccw.length; i++) {
+      const a = ccw[i], b = ccw[(i + 1) % ccw.length];
+      const dx = a[0] - b[0], dz = a[1] - b[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 3.0) continue;
+      const nx = -dz / len, nz = dx / len;
+      const mx = (a[0] + b[0]) * 0.5, mz = (a[1] + b[1]) * 0.5;
+      const dot = nx * (tx - mx) + nz * (tz - mz);
+      if (dot > bestDot) { bestDot = dot; best = i; }
+    }
+    return best;
+  };
+
+  // 5c. Place 1–2 Landmark buildings right beside the central plaza (clock/bell tower or pagoda)
+  const landmarkCount = size === 'capital' ? 2 : 1;
+  for (let lm = 0; lm < landmarkCount; lm++) {
+    let placed = false;
+    for (const rOff of [7.6, 6.2, 9.6, 11.4]) {
+      for (let tries = 0; tries < 24 && !placed; tries++) {
+        const a = rotRad + (lm * Math.PI) + 0.55 + tries * 0.28;
+        const rr = plazaR + rOff * scale;
+        const lx = Math.cos(a) * rr, lz = Math.sin(a) * rr;
+        if (roadBlocked(lx, lz, (size === 'village' ? 2.4 : 3.4) * scale)) continue;
+        if (bldCenters.some((c) => Math.hypot(c[0] - lx, c[1] - lz) < 12 * scale)) continue;
+        const ang = a + Math.PI * 0.5;
+        const lw = (style === 'asian' ? 9.5 : 10.2) * (size === 'village' ? 0.82 : 1) * scale;
+        const ld = (style === 'asian' ? 9.5 : 7.8) * (size === 'village' ? 0.82 : 1) * scale;
+        const lh = (style === 'asian' ? 14.5 : 8.2) * scale;
+        const poly = makeRectPoly(lx, lz, lw, ld, ang);
+        buildings.push({
+          pts: poly,
+          h: lh,
+          roofH: (style === 'asian' ? 4.2 : 4.4) * scale,
+          kind: 'landmark',
+          archetype: 'landmark',
+          wallMat: style === 'asian' ? 'plaster' : 'stone',
+          roofMat: 'slate',
+          hasChimney: false,
+          doorEdgeIdx: pickFacingEdge(poly, 0, 0),
+          towerPos: { x: lx + Math.cos(ang) * (lw * 0.48), z: lz + Math.sin(ang) * (lw * 0.48), ang },
+        });
+        bldCenters.push([lx, lz]);
+        placed = true;
+      }
+      if (placed) break;
+    }
+  }
+
+  const tryPlaceHouse = (bx, bz, ang, minD = 7.2 * scale, facePt = null) => {
     if (!pointInPoly(bx, bz, hullPts)) return false;
-    if (Math.hypot(bx, bz) < plazaR + 4.5 * scale) return false;
+    if (Math.hypot(bx, bz) < plazaR + 4.8 * scale) return false;
     if (citadelKeep && Math.hypot(bx - citadelKeep.x, bz - citadelKeep.z) < Math.max(citadelKeep.w, citadelKeep.d) * 1.15) return false;
     if (roadBlocked(bx, bz, 3.2 * scale)) return false;
     const md2 = minD * minD;
@@ -407,12 +711,69 @@ export function generateCityLayout(opts = {}) {
       const dx = c[0] - bx, dz = c[1] - bz;
       if (dx * dx + dz * dz < md2) return false;
     }
-    const distK = 1 - clamp(Math.hypot(bx, bz) / baseR, 0, 1);
-    const w = rng.range(5.2, 8.8) * scale;
-    const d = rng.range(4.2, 7.2) * scale;
-    const h = rng.range(4.2, 7.2 + distK * (size === 'capital' ? 5.8 : 3.4)) * scale;
+
+    const distNorm = clamp(Math.hypot(bx, bz) / baseR, 0, 1);
+    const distK = 1 - distNorm;
+    const idx = buildings.length;
+    const prelim = { kind: 'house', h: 6 };
+    const { archetype, wallMat, roofMat, hasChimney } = assignBuildingAppearance(prelim, idx, seed, distNorm, style);
+
+    let w, d, h, roofH;
+    if (archetype === 'tavern') {
+      w = rng.range(8.2, 10.6) * scale;
+      d = rng.range(5.8, 7.6) * scale;
+      h = rng.range(6.8, 9.4 + distK * 1.8) * scale;
+      roofH = rng.range(3.2, 4.4) * scale;
+    } else if (archetype === 'townhouse') {
+      w = rng.range(5.6, 8.2) * scale;
+      d = rng.range(4.8, 6.8) * scale;
+      h = rng.range(6.2, 8.8 + distK * (size === 'capital' ? 4.4 : 2.5)) * scale;
+      roofH = rng.range(2.6, 3.9) * scale;
+    } else if (archetype === 'cottage') {
+      w = rng.range(4.8, 6.8) * scale;
+      d = rng.range(4.0, 5.4) * scale;
+      h = rng.range(3.6, 4.8) * scale;
+      roofH = rng.range(2.2, 3.2) * scale;
+    } else {
+      // l_house
+      w = rng.range(6.0, 8.2) * scale;
+      d = rng.range(4.4, 5.6) * scale;
+      h = rng.range(4.8, 7.0 + distK * 2.2) * scale;
+      roofH = rng.range(2.4, 3.5) * scale;
+    }
+
     const poly = makeRectPoly(bx, bz, w, d, ang);
-    buildings.push({ pts: poly, h, roofH: rng.range(2.2, 3.8) * scale, kind: 'house' });
+    const doorEdgeIdx = facePt ? pickFacingEdge(poly, facePt[0], facePt[1]) : pickFacingEdge(poly, 0, 0);
+
+    let wing = null;
+    if (archetype === 'l_house') {
+      const side = idx % 2 === 0 ? 1 : -1;
+      const ww = w * rng.range(0.46, 0.58);
+      const wd = d * rng.range(0.68, 0.92);
+      const [oxL, ozL] = rotPt(side * (w * 0.5 - ww * 0.5), d * 0.5 + wd * 0.36, ang);
+      const wx = bx + oxL, wz = bz + ozL;
+      // Ensure wing doesn't spill into road
+      if (!roadBlocked(wx, wz, 1.8 * scale) && pointInPoly(wx, wz, hullPts)) {
+        wing = {
+          pts: makeRectPoly(wx, wz, ww, wd, ang),
+          h: h * rng.range(0.76, 0.92),
+          roofH: roofH * 0.85,
+        };
+      }
+    }
+
+    buildings.push({
+      pts: poly,
+      h,
+      roofH,
+      kind: 'house',
+      archetype: wing ? 'l_house' : (archetype === 'l_house' ? 'townhouse' : archetype),
+      wallMat,
+      roofMat,
+      hasChimney,
+      doorEdgeIdx,
+      wing,
+    });
     bldCenters.push([bx, bz]);
     return true;
   };
@@ -425,15 +786,15 @@ export function generateCityLayout(opts = {}) {
       if (segLen < 8) continue;
       const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
       const nx = -Math.sin(ang), nz = Math.cos(ang);
-      const steps = Math.max(1, Math.floor(segLen / (8.4 * scale)));
+      const steps = Math.max(1, Math.floor(segLen / (8.6 * scale)));
       for (let s = 0; s <= steps; s++) {
         if (buildings.length >= presetCfg.targetBld) break;
         const t = (s + 0.5) / (steps + 1);
         const sx = a[0] + (b[0] - a[0]) * t;
         const sz = a[1] + (b[1] - a[1]) * t;
-        const offset = r.width * 0.5 + 5.6 * scale;
-        tryPlaceHouse(sx + nx * offset, sz + nz * offset, ang);
-        tryPlaceHouse(sx - nx * offset, sz - nz * offset, ang);
+        const offset = r.width * 0.5 + 5.8 * scale;
+        tryPlaceHouse(sx + nx * offset, sz + nz * offset, ang, 7.2 * scale, [sx, sz]);
+        tryPlaceHouse(sx - nx * offset, sz - nz * offset, ang, 7.2 * scale, [sx, sz]);
       }
     }
   }
@@ -443,7 +804,7 @@ export function generateCityLayout(opts = {}) {
     const a = rng() * Math.PI * 2;
     const rr = Math.sqrt(rng()) * baseR * 0.9;
     const bx = Math.cos(a) * rr, bz = Math.sin(a) * rr;
-    tryPlaceHouse(bx, bz, a + (rng() < 0.5 ? 0 : Math.PI * 0.5) + rng.range(-0.18, 0.18), 6.8 * scale);
+    tryPlaceHouse(bx, bz, a + (rng() < 0.5 ? 0 : Math.PI * 0.5) + rng.range(-0.18, 0.18), 6.9 * scale, [0, 0]);
   }
 
   // 7. Outer farm fields outside the walls
@@ -458,7 +819,17 @@ export function generateCityLayout(opts = {}) {
       fields.push({ pts: makeRectPoly(fx, fz, fw, fh, a + rng.range(-0.3, 0.3)), crop: f % 3 === 0 ? 'crop' : 'wheat' });
       if (f % 2 === 0) {
         const hp = makeRectPoly(fx + Math.cos(a) * (fw * 0.55), fz + Math.sin(a) * (fw * 0.55), 5.6 * scale, 4.4 * scale, a);
-        buildings.push({ pts: hp, h: 3.6 * scale, roofH: 2.2 * scale, kind: 'farm' });
+        buildings.push({
+          pts: hp,
+          h: 3.7 * scale,
+          roofH: 2.3 * scale,
+          kind: 'farm',
+          archetype: 'farm',
+          wallMat: f % 4 === 0 ? 'wood' : 'plaster',
+          roofMat: 'thatch',
+          hasChimney: true,
+          doorEdgeIdx: pickFacingEdge(hp, 0, 0),
+        });
       }
     }
   }
@@ -478,6 +849,7 @@ export function generateCityLayout(opts = {}) {
     roads,
     plazas: [plazaPts],
     fields,
+    stalls,
     citadelKeep,
   };
 }
@@ -554,11 +926,24 @@ export function parseWatabouJSON(json, targetDiameter = 150, style = 'medieval')
   const k = targetDiameter / span;
   const xform = (p) => [(p[0] - cx0) * k, (p[1] - cz0) * k];
 
+  const wallRadius = targetDiameter * 0.48;
   const buildings = rawBuildings.map((b, i) => {
     const pts = b.pts.map(xform);
     const area = Math.abs(polyArea2(pts));
-    const h = clamp(4.2 + Math.sqrt(Math.max(1, area)) * 0.45 + (i % 3) * 0.9, 4.0, 14.0);
-    return { pts, h, roofH: clamp(h * 0.42, 1.8, 4.5), kind: 'house' };
+    const [bx, bz] = polyCentroid(pts);
+    const distNorm = clamp(Math.hypot(bx, bz) / wallRadius, 0, 1);
+    const h = clamp(4.2 + Math.sqrt(Math.max(1, area)) * 0.45 + (i % 3) * 0.9, 4.0, 13.0);
+    const look = assignBuildingAppearance({ h, kind: 'house' }, i, 1337, distNorm, style);
+    return {
+      pts,
+      h,
+      roofH: clamp(h * 0.42, 1.9, 4.4),
+      kind: 'house',
+      archetype: look.archetype === 'landmark' ? 'townhouse' : look.archetype,
+      wallMat: look.wallMat,
+      roofMat: look.roofMat,
+      hasChimney: look.hasChimney,
+    };
   });
 
   const roads = rawRoads.map((r) => ({ ...r, width: clamp((r.width || 4.8) * Math.max(0.65, Math.min(1.4, k * 2.5)), 3.5, 8.5), pts: r.pts.map(xform) }));
@@ -573,13 +958,23 @@ export function parseWatabouJSON(json, targetDiameter = 150, style = 'medieval')
   const plazas = rawPlazas.map((pl) => pl.map(xform));
   const fields = rawFields.map((fl) => ({ pts: fl.pts.map(xform), crop: fl.crop }));
 
+  // Auto-generate a few stalls inside the first plaza if present
+  const stalls = [];
+  if (plazas.length && plazas[0].length >= 3) {
+    const [px, pz] = polyCentroid(plazas[0]);
+    for (let s = 0; s < 4; s++) {
+      const a = (s / 4) * Math.PI * 2 + 0.4;
+      stalls.push({ x: px + Math.cos(a) * 5.2, z: pz + Math.sin(a) * 5.2, w: 3.1, d: 2.1, ang: a + Math.PI * 0.5, color: s % 2 === 0 ? 'red' : 'cream' });
+    }
+  }
+
   return {
     source: 'watabou',
-    seed: 0,
+    seed: 1337,
     size: buildings.length > 180 ? 'capital' : buildings.length > 80 ? 'town' : 'village',
     style,
     radius: targetDiameter * 0.56,
-    wallRadius: targetDiameter * 0.48,
+    wallRadius,
     wallHull: [],
     buildings,
     walls,
@@ -588,27 +983,51 @@ export function parseWatabouJSON(json, targetDiameter = 150, style = 'medieval')
     roads,
     plazas,
     fields,
+    stalls,
     citadelKeep: null,
   };
 }
 
 // =========================================================================
-// 3D MERGED MESH BUILDER (uses existing patched propMats!)
+// 3D MERGED MESH BUILDER (up to 12 material buckets using patched propMats)
 // =========================================================================
 export function buildCity3D(city, world, propMats) {
-  const bWall = new MeshBuilder();
-  const bRoof = new MeshBuilder();
+  const bWallPlaster = new MeshBuilder();
+  const bWallBrick = new MeshBuilder();
+  const bWallStone = new MeshBuilder();
+  const bWallWood = new MeshBuilder();
+  const bRoofRed = new MeshBuilder();
+  const bRoofSlate = new MeshBuilder();
+  const bRoofThatch = new MeshBuilder();
   const bStone = new MeshBuilder();
   const bWood = new MeshBuilder();
   const bWin = new MeshBuilder();
+  const bClothRed = new MeshBuilder();
+  const bClothCream = new MeshBuilder();
+
+  const wallBuckets = {
+    plaster: bWallPlaster,
+    brick: bWallBrick,
+    stone: bWallStone,
+    wood: bWallWood,
+  };
+  const roofBuckets = {
+    red: bRoofRed,
+    slate: bRoofSlate,
+    thatch: bRoofThatch,
+  };
+  const facadeBuckets = { bWood, bStone, bWin, bDoorLeaf: bWallWood };
+
   const ox = city.cx || 0;
   const oz = city.cz || 0;
   const style = city.style || 'medieval';
+  const rWall = city.wallRadius || city.radius || 75;
+  const seed = city.seed || 4201;
 
   const toW = (p) => [ox + p[0], oz + p[1]];
   const hAt = (wx, wz) => world.heightAt(wx, wz);
 
-  // 1. Buildings + foundations + glowing window accents
+  // 1. Buildings + foundations + varied archetypes + doors + framed glowing windows + chimneys
   for (let i = 0; i < (city.buildings || []).length; i++) {
     const b = city.buildings[i];
     const wPts = b.pts.map(toW);
@@ -618,31 +1037,107 @@ export function buildCity3D(city, world, propMats) {
     const baseY = minY - 0.15;
     const foundY = minY - 2.6;
 
-    // Stone foundation skirt (eliminates floating on slopes)
-    bStone.addPolyWall(wPts, foundY, baseY + 0.55, 4.5);
-    // Main walls
-    bWall.addPolyWall(wPts, baseY + 0.5, baseY + b.h, 5.2);
-    // Roof
-    bRoof.addPolyRoof(wPts, baseY + b.h, b.roofH || 2.8, style);
+    const distNorm = clamp(Math.hypot(cx - ox, cz - oz) / rWall, 0, 1);
+    const look = assignBuildingAppearance(b, i, seed, distNorm, style);
+    const bWall = wallBuckets[look.wallMat] || bWallPlaster;
+    const bRoof = roofBuckets[look.roofMat] || (style === 'asian' ? bRoofSlate : bRoofRed);
+    const roofKind = (i % 3 === 0 || look.archetype === 'cottage' || look.archetype === 'farm') ? 'gable' : 'hip';
 
-    // Subtle timber cornice & warm window patch on select sides
-    if (wPts.length >= 4 && b.h >= 3.8) {
-      const a = wPts[0], c = wPts[1];
-      const len = Math.hypot(c[0] - a[0], c[1] - a[1]);
-      if (len > 3.2) {
-        const dx = (c[0] - a[0]) / len, dz = (c[1] - a[1]) / len;
-        const nx = dz, nz = -dx; // slight outward push
-        const mx = (a[0] + c[0]) * 0.5 + nx * 0.08;
-        const mz = (a[1] + c[1]) * 0.5 + nz * 0.08;
-        const wy0 = baseY + b.h * 0.45;
-        const hw = Math.min(0.45, len * 0.14);
-        bWin.addQuad(
-          mx - dx * hw, wy0, mz - dz * hw,
-          mx + dx * hw, wy0, mz + dz * hw,
-          mx + dx * hw, wy0 + 0.72, mz + dz * hw,
-          mx - dx * hw, wy0 + 0.72, mz - dz * hw,
-        );
+    // Asian multi-tier Landmark Pagoda
+    if (look.archetype === 'landmark' && style === 'asian') {
+      bStone.addPolyWall(wPts, foundY, baseY + 1.4, 4.5);
+      let tierY = baseY + 1.4;
+      let curScale = 1.0;
+      const tierHs = [4.4, 3.8, 3.3];
+      for (let t = 0; t < 3; t++) {
+        const tPts = scalePoly(wPts, curScale);
+        bWall.addPolyWall(tPts, tierY, tierY + tierHs[t], 5.0);
+        addFacadeDetails(tPts, tierY - 0.4, tierHs[t] + 0.35, {
+          archetype: 'landmark',
+          doorEdgeIdx: t === 0 ? (b.doorEdgeIdx ?? 0) : -1,
+        }, facadeBuckets);
+        bRoofSlate.addPolyRoof(tPts, tierY + tierHs[t], 1.8, 'asian', 'hip');
+        tierY += tierHs[t] + 0.9;
+        curScale *= 0.72;
       }
+      bStone.addCyl(cx, tierY, cz, 0.16, 0.42, 4.2, 6, 3);
+      continue;
+    }
+
+    // Medieval Landmark Hall + Tall Clock/Bell Tower
+    if (look.archetype === 'landmark') {
+      bStone.addPolyWall(wPts, foundY, baseY + 0.85, 4.5);
+      bWall.addPolyWall(wPts, baseY + 0.8, baseY + b.h, 5.2);
+      bRoof.addPolyRoof(wPts, baseY + b.h, b.roofH || 4.4, style, 'gable');
+      addFacadeDetails(wPts, baseY + 0.2, b.h, {
+        archetype: 'landmark',
+        doorEdgeIdx: b.doorEdgeIdx ?? 0,
+        hasBelt: true,
+      }, facadeBuckets);
+
+      const tp = b.towerPos ? toW([b.towerPos.x, b.towerPos.z]) : [cx, cz];
+      const tAng = b.towerPos ? b.towerPos.ang : 0;
+      const tSize = 4.4;
+      const tH = 19.5;
+      const tGy = hAt(tp[0], tp[1]);
+      const tPoly = makeRectPoly(tp[0], tp[1], tSize, tSize, tAng);
+      bStone.addBox(tp[0], tGy - 2.6, tp[1], tSize, tH + 2.6, tSize, tAng, 5);
+      bWood.addBoxClosed(tp[0], tGy + tH - 3.6, tp[1], tSize + 0.55, 0.35, tSize + 0.55, tAng, 4);
+      // Glowing clock faces / tall belfry windows on all 4 sides
+      addFacadeDetails(tPoly, tGy + tH - 3.9, 3.8, { archetype: 'cottage', doorEdgeIdx: -1 }, facadeBuckets);
+      bRoofSlate.addConeRoof(tp[0], tGy + tH, tp[1], tSize * 0.78, 7.6, 4);
+      continue;
+    }
+
+    // Standard House / Cottage / Townhouse / Tavern / Farm / L-House
+    bStone.addPolyWall(wPts, foundY, baseY + 0.55, 4.5);
+
+    const hasJetty = (look.archetype === 'townhouse' || look.archetype === 'tavern') && b.h >= 6.2;
+    let upperPts = wPts;
+    if (hasJetty) {
+      const splitY = baseY + b.h * 0.48;
+      bWall.addPolyWall(wPts, baseY + 0.5, splitY, 5.2);
+      upperPts = scalePoly(wPts, 1.06);
+      bWall.addPolyWall(upperPts, splitY, baseY + b.h, 5.2);
+      bRoof.addPolyRoof(upperPts, baseY + b.h, b.roofH || 2.9, style, roofKind);
+    } else {
+      bWall.addPolyWall(wPts, baseY + 0.5, baseY + b.h, 5.2);
+      bRoof.addPolyRoof(wPts, baseY + b.h, b.roofH || 2.8, style, roofKind);
+    }
+
+    // Measure actual jetty offset so upper windows never float or bury
+    let jettyOff = 0;
+    if (hasJetty) {
+      const [c0x, c0z] = polyCentroid(wPts);
+      const avgR = wPts.reduce((s, p) => s + Math.hypot(p[0] - c0x, p[1] - c0z), 0) / wPts.length;
+      jettyOff = avgR * 0.055;
+    }
+
+    addFacadeDetails(wPts, baseY, b.h, {
+      archetype: look.archetype,
+      doorEdgeIdx: b.doorEdgeIdx ?? 0,
+      skipPoly: b.wing ? b.wing.pts.map(toW) : null,
+      hasBelt: look.archetype === 'townhouse' || look.archetype === 'tavern',
+      upperOverhang: hasJetty,
+      hasWallAt: jettyOff,
+    }, facadeBuckets);
+
+    // Optional L-shape perpendicular wing
+    if (b.wing && b.wing.pts?.length >= 3) {
+      const wwPts = b.wing.pts.map(toW);
+      bStone.addPolyWall(wwPts, foundY, baseY + 0.55, 4.5);
+      bWall.addPolyWall(wwPts, baseY + 0.5, baseY + (b.wing.h || b.h * 0.85), 5.2);
+      bRoof.addPolyRoof(wwPts, baseY + (b.wing.h || b.h * 0.85), b.wing.roofH || 2.3, style, roofKind);
+      addFacadeDetails(wwPts, baseY, b.wing.h || b.h * 0.85, {
+        archetype: 'cottage',
+        doorEdgeIdx: -1,
+        skipPoly: wPts,
+      }, facadeBuckets);
+    }
+
+    // Stone Chimney
+    if (look.hasChimney) {
+      addChimney(bStone, wPts, baseY, b.h, b.roofH || 2.8, ((i * 37) % 10) / 10);
     }
   }
 
@@ -656,17 +1151,24 @@ export function buildCity3D(city, world, propMats) {
     const minY = Math.min(hAt(a[0], a[1]), hAt(b[0], b[1]), hAt(mx, mz));
     const wallH = 7.8;
     bStone.addBox(mx, minY - 2.6, mz, len + 0.6, wallH + 2.6, 2.8, ang, 6);
-    // Battlement walkway trim
     bWood.addBox(mx, minY + wallH - 0.15, mz, len + 0.6, 0.35, 3.2, ang, 5);
   }
 
-  // 3. Towers
+  // 3. Towers (with slit glowing watch windows)
   for (const tw of city.towers || []) {
     const wx = ox + tw.x, wz = oz + tw.z;
     const gy = hAt(wx, wz);
     const r = tw.r || 3.0, h = tw.h || 11;
     bStone.addCyl(wx, gy - 2.6, wz, r * 0.94, r * 1.06, h + 2.6, 8, 5);
-    bRoof.addConeRoof(wx, gy + h, wz, r * 1.18, r * 1.35, 8);
+    const twRoof = style === 'asian' ? bRoofSlate : bRoofRed;
+    twRoof.addConeRoof(wx, gy + h, wz, r * 1.18, r * 1.35, 8);
+    // Warm beacon window slits near top of tower
+    for (let k = 0; k < 2; k++) {
+      const a = k * Math.PI + 0.4;
+      const nx = Math.cos(a), nz = Math.sin(a);
+      const ux = -nz, uz = nx;
+      addOutwardQuad(bWin, wx + nx * (r * 0.96), wz + nz * (r * 0.96), ux, uz, nx, nz, 0.24, gy + h - 2.1, gy + h - 1.15, 0.08, 1, 1);
+    }
   }
 
   // 4. Gatehouses
@@ -678,20 +1180,21 @@ export function buildCity3D(city, world, propMats) {
     bStone.addBox(wx + nx * 4.2, gy - 2.6, wz + nz * 4.2, 4.4, 13.5, 5.2, ang, 5);
     bStone.addBox(wx - nx * 4.2, gy - 2.6, wz - nz * 4.2, 4.4, 13.5, 5.2, ang, 5);
     bStone.addBox(wx, gy + 5.8, wz, 11.4, 3.6, 5.0, ang, 5);
-    bRoof.addBox(wx, gy + 9.4, wz, 12.2, 1.8, 5.6, ang, 5);
+    bRoofSlate.addBox(wx, gy + 9.4, wz, 12.2, 1.8, 5.6, ang, 5);
     bWood.addBox(wx, gy + 0.2, wz, 5.2, 5.2, 0.8, ang, 4);
   }
 
-  // 5. Inner Citadel Keep
+  // 5. Inner Citadel Keep (with framed windows on upper levels)
   if (city.citadelKeep) {
     const ck = city.citadelKeep;
     const wx = ox + ck.x, wz = oz + ck.z;
     const gy = hAt(wx, wz);
     const ang = ck.ang;
     bStone.addBox(wx, gy - 3.0, wz, ck.w, ck.h + 3.0, ck.d, ang, 6);
+    const keepPoly = makeRectPoly(wx, wz, ck.w, ck.d, ang);
+    addFacadeDetails(keepPoly, gy + ck.h * 0.45, ck.h * 0.52, { archetype: 'townhouse', doorEdgeIdx: -1 }, facadeBuckets);
     const topPts = makeRectPoly(wx, wz, ck.w * 1.08, ck.d * 1.08, ck.ang);
-    bRoof.addPolyRoof(topPts, gy + ck.h, style === 'asian' ? 7.5 : 5.8, style);
-    // 4 Corner turrets + citadel perimeter walls
+    bRoofSlate.addPolyRoof(topPts, gy + ck.h, style === 'asian' ? 7.5 : 5.8, style, 'hip');
     for (let i = 0; i < ck.outer.length; i++) {
       const pa = toW(ck.outer[i]), pb = toW(ck.outer[(i + 1) % ck.outer.length]);
       const tLen = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
@@ -701,25 +1204,60 @@ export function buildCity3D(city, world, propMats) {
       bStone.addBox(tMx, tMinY - 2.6, tMz, tLen + 0.4, 9.2 + 2.6, 2.2, tAng, 5);
       const ty = hAt(pa[0], pa[1]);
       bStone.addCyl(pa[0], ty - 2.6, pa[1], 2.5, 2.8, 12.5, 8, 5);
-      bRoof.addConeRoof(pa[0], ty + 9.9, pa[1], 3.2, 4.2, 8);
+      bRoofSlate.addConeRoof(pa[0], ty + 9.9, pa[1], 3.2, 4.2, 8);
     }
+  }
+
+  // 6. Central Plaza Stone Well + Colorful Market Stalls
+  if ((city.plazas || []).length > 0 && city.plazas[0].length >= 3) {
+    const [plx, plz] = polyCentroid(city.plazas[0].map(toW));
+    const py = hAt(plx, plz);
+    bStone.addCyl(plx, py - 0.6, plz, 1.85, 2.0, 1.45, 10, 3);
+    // Two timber posts + peaked roof over the well
+    bWood.addBox(plx - 1.55, py + 0.8, plz, 0.24, 2.6, 0.24, 0, 2);
+    bWood.addBox(plx + 1.55, py + 0.8, plz, 0.24, 2.6, 0.24, 0, 2);
+    bRoofRed.addPolyRoof(makeRectPoly(plx, plz, 3.8, 2.4, 0), py + 3.2, 1.1, style, 'gable');
+  }
+
+  for (const st of city.stalls || []) {
+    const sx = ox + st.x, sz = oz + st.z;
+    const sy = hAt(sx, sz);
+    const w = st.w || 3.4, d = st.d || 2.3, ang = st.ang || 0;
+    const corners = [[-w * 0.46, -d * 0.44], [w * 0.46, -d * 0.44], [w * 0.46, d * 0.44], [-w * 0.46, d * 0.44]];
+    for (const [lx, lz] of corners) {
+      const [rx, rz] = rotPt(lx, lz, ang);
+      bWood.addBox(sx + rx, sy - 0.3, sz + rz, 0.18, 2.75, 0.18, ang, 2);
+    }
+    // Wooden counter table
+    bWallWood.addBox(sx, sy - 0.1, sz, w * 0.9, 1.0, d * 0.72, ang, 3);
+    // Colorful fabric awning (DoubleSide cloth)
+    const cloth = st.color === 'cream' ? bClothCream : bClothRed;
+    cloth.addPolyRoof(makeRectPoly(sx, sz, w * 1.06, d * 1.08, ang), sy + 2.35, 0.75, 'medieval', 'gable');
   }
 
   const group = new THREE.Group();
   group.name = `City_${city.id || 'gen'}`;
-  const addPart = (name, builder, mat) => {
+  const addPart = (name, builder, mat, castShadow = true) => {
     const geo = builder.toGeometry();
     if (!geo) return;
     const m = new THREE.Mesh(geo, mat);
     m.name = name;
-    m.castShadow = m.receiveShadow = name !== 'Windows';
+    m.castShadow = castShadow;
+    m.receiveShadow = name !== 'Windows';
     group.add(m);
   };
 
-  addPart('Walls', bWall, style === 'asian' ? propMats.plaster : propMats.plaster);
-  addPart('Roofs', bRoof, style === 'asian' ? propMats.tileSlate : propMats.tileRed);
+  addPart('WallPlaster', bWallPlaster, propMats.plaster);
+  addPart('WallBrick', bWallBrick, propMats.brickRed);
+  addPart('WallStone', bWallStone, propMats.stoneLight);
+  addPart('WallWood', bWallWood, propMats.woodWarm);
+  addPart('RoofRed', bRoofRed, propMats.tileRed);
+  addPart('RoofSlate', bRoofSlate, propMats.tileSlate);
+  addPart('RoofThatch', bRoofThatch, propMats.thatch);
   addPart('Stone', bStone, propMats.brick);
   addPart('Wood', bWood, propMats.woodDark);
-  addPart('Windows', bWin, propMats.lanternGlow);
+  addPart('Windows', bWin, propMats.lanternGlow, false);
+  addPart('ClothRed', bClothRed, propMats.clothRed);
+  addPart('ClothCream', bClothCream, propMats.clothCream);
   return group;
 }

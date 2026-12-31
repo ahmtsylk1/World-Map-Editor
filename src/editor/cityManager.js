@@ -235,7 +235,7 @@ export class CityManager {
     // 5. Optional city POI marker
     let poiId = null;
     if (this.settings.addPoi && this.poiMgr) {
-      const poi = this.poiMgr.addPoi(cx, cz, 'city', { name, radius: Math.round(rWall * 0.72), silent: true });
+      const poi = this.poiMgr.addPoi(cx, cz, 'city', { name, radius: Math.min(22, Math.round(rWall * 0.24)), silent: true });
       poiId = poi.id;
       city.poiId = poiId;
     }
